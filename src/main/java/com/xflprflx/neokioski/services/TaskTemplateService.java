@@ -76,14 +76,14 @@ public class TaskTemplateService {
             managedTemplate.setPlayAlertSound(template.isPlayAlertSound());
             managedTemplate.setRegistraNoRelatorioLoja(template.isRegistraNoRelatorioLoja());
             managedTemplate.setAlertSound(template.getAlertSound());
-            managedTemplate.setDefaultResponsibleRole(template.getDefaultResponsibleRole());
+            managedTemplate.setDefaultResponsibleProfile(template.getDefaultResponsibleProfile());
             managedTemplate.setSortOrder(template.getSortOrder());
             managedTemplate.setRequiresUniqueness(template.isRequiresUniqueness());
             managedTemplate.setDeleted(template.isDeleted());
 
             // Reconcilia coleções básicas mantendo o tracking do Hibernate (evita delete-all / reinsert)
-            managedTemplate.getAlertRoles().retainAll(template.getAlertRoles());
-            managedTemplate.getAlertRoles().addAll(template.getAlertRoles());
+            managedTemplate.getAlertProfiles().retainAll(template.getAlertProfiles());
+            managedTemplate.getAlertProfiles().addAll(template.getAlertProfiles());
 
             managedTemplate.getGroups().retainAll(template.getGroups());
             managedTemplate.getGroups().addAll(template.getGroups());
@@ -207,11 +207,11 @@ public class TaskTemplateService {
                 existing.setResponseIsCompact(sr.isResponseIsCompact());
                 existing.setResponseInputType(sr.getResponseInputType());
                 existing.setAlertSound(sr.getAlertSound());
-                existing.setResponsibleRole(sr.getResponsibleRole());
+                existing.setResponsibleProfile(sr.getResponsibleProfile());
 
-                // Reconciliar sub-coleções (Set<Role>, Set<TaskStepDefinition>, Set<TaskFieldOption>)
-                existing.getAlertRoles().clear();
-                existing.getAlertRoles().addAll(sr.getAlertRoles());
+                // Reconciliar sub-coleções (Set<AccessProfile>, Set<TaskStepDefinition>, Set<TaskFieldOption>)
+                existing.getAlertProfiles().clear();
+                existing.getAlertProfiles().addAll(sr.getAlertProfiles());
 
                 existing.getAllowedNextSteps().clear();
                 existing.getAllowedNextSteps().addAll(sr.getAllowedNextSteps());
@@ -263,8 +263,8 @@ public class TaskTemplateService {
                 existing.setTimeoutUnit(alert.getTimeoutUnit());
                 existing.setStartStep(alert.getStartStep());
                 existing.setTargetStep(alert.getTargetStep());
-                existing.getAlertRoles().clear();
-                existing.getAlertRoles().addAll(alert.getAlertRoles());
+                existing.getAlertProfiles().clear();
+                existing.getAlertProfiles().addAll(alert.getAlertProfiles());
             } else {
                 alert.setTaskTemplate(template);
                 template.getAlerts().add(alert);

@@ -26,7 +26,6 @@ import com.vaadin.flow.router.HasUrlParameter;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.xflprflx.neokioski.models.*;
-import com.xflprflx.neokioski.models.enums.Role;
 import com.xflprflx.neokioski.models.template.*;
 import com.xflprflx.neokioski.security.SecurityService;
 import com.xflprflx.neokioski.services.*;
@@ -496,8 +495,8 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
         // Filtro de Setor
         if (!filterSector.equals("todos")) {
             if (taskService.isTaskFinalized(t)) return false;
-            if (!taskService.getResponsibleRole(t)
-                    .map(r -> r.getDescription().equals(filterSector))
+            if (!taskService.getResponsibleProfile(t)
+                    .map(r -> r.getName().equals(filterSector))
                     .orElse(false)) return false;
         }
 
@@ -612,8 +611,8 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
         /*
          * Inicia um laço de repetição (for) para iterar sobre os elementos visuais ou coleções de dados.
          */
-        for (Role r : Role.values()) {
-            sectorOptions.add(r.getDescription());
+        for (com.xflprflx.neokioski.models.access.AccessProfile r : accessService.listAllProfiles()) {
+            sectorOptions.add(r.getName());
         }
         sectorFilter.setItems(sectorOptions);
         sectorFilter.setValue("Todos");
@@ -2663,8 +2662,8 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
         Task task = taskService.createTask(template, fieldValues, currentUser, group);
         
         String alertSound = template.isPlayAlertSound() ? template.getAlertSound() : null;
-        String alertRoles = (template.getAlertRoles() != null && !template.getAlertRoles().isEmpty())
-                ? template.getAlertRoles().stream().map(Enum::name).collect(java.util.stream.Collectors.joining(","))
+        String alertRoles = (template.getAlertProfiles() != null && !template.getAlertProfiles().isEmpty())
+                ? com.xflprflx.neokioski.utils.AlertProfileUtils.toCsv(template.getAlertProfiles())
                 : null;
         
         chatService.sendMessageWithTask("📋 Tarefa: " + template.getName(), currentUser, group, task, alertSound, alertRoles);

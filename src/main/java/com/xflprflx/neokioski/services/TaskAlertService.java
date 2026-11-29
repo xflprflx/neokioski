@@ -316,7 +316,7 @@ public class TaskAlertService {
             message = message.replace("@criador", authorMention);
         }
 
-        String alertRolesStr = alert.getAlertRoles() != null ? alert.getAlertRoles().stream().map(Enum::name).collect(java.util.stream.Collectors.joining(",")) : null;
+        String alertRolesStr = com.xflprflx.neokioski.utils.AlertProfileUtils.toCsv(alert.getAlertProfiles());
         chatService.sendSystemAlertForTask(message, task, alert.getAlertSound(), alertRolesStr);
 
         task.setAlerted(true);

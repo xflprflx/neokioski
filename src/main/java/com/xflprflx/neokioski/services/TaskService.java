@@ -59,16 +59,16 @@ public class TaskService {
         this.taskSlaService = taskSlaService;
     }
 
-    public Optional<com.xflprflx.neokioski.models.enums.Role> getResponsibleRole(Task task) {
+    public Optional<com.xflprflx.neokioski.models.access.AccessProfile> getResponsibleProfile(Task task) {
         if (task.getCurrentStep() == null) {
-            return Optional.ofNullable(task.getTaskTemplate().getDefaultResponsibleRole());
+            return Optional.ofNullable(task.getTaskTemplate().getDefaultResponsibleProfile());
         }
         // #improve_n+1 - Usar coleção em memória se disponível para evitar query secundária
         return task.getTaskTemplate().getTemplateStepRelation().stream()
                 .filter(r -> r.getTaskStepDefinition() != null && 
                             r.getTaskStepDefinition().getId().equals(task.getCurrentStep().getId()))
                 .findFirst()
-                .map(TemplateStepRelation::getResponsibleRole);
+                .map(TemplateStepRelation::getResponsibleProfile);
     }
 
     /**
@@ -232,7 +232,7 @@ public class TaskService {
                     // 6. Processar Menções Customizadas (Mapeamento por Grupo)
                     message = com.xflprflx.neokioski.utils.TaskMentionUtils.resolveCustomMentions(message, task);
                     
-                    String rolesStr = relation.getAlertRoles() != null ? relation.getAlertRoles().stream().map(Enum::name).collect(java.util.stream.Collectors.joining(",")) : null;
+                    String rolesStr = com.xflprflx.neokioski.utils.AlertProfileUtils.toCsv(relation.getAlertProfiles());
                     chatService.sendVolatileMessage(message, user, task.getGroup(), originalMsg, stepSound, rolesStr);
                 }
             });
@@ -1107,10 +1107,10 @@ public class TaskService {
                 });
                 
                 // Tocar nos papéis de alerta do passo
-                rel.getAlertRoles().size();
+                rel.getAlertProfiles().size();
             });
             task.getTaskTemplate().getAuthorizingUsers().size();
-            task.getTaskTemplate().getAlertRoles().size();
+            task.getTaskTemplate().getAlertProfiles().size();
         }
         
         // Inicializar resultados de SLA e configurações relacionadas

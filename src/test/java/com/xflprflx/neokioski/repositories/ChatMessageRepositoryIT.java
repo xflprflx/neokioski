@@ -4,7 +4,7 @@ import com.xflprflx.neokioski.models.ChatMessage;
 import com.xflprflx.neokioski.models.Group;
 import com.xflprflx.neokioski.models.Task;
 import com.xflprflx.neokioski.models.User;
-import com.xflprflx.neokioski.models.enums.Role;
+import com.xflprflx.neokioski.repositories.AccessProfileRepository;
 import com.xflprflx.neokioski.models.template.TaskTemplate;
 import jakarta.persistence.EntityManager;
 import org.flywaydb.core.Flyway;
@@ -70,6 +70,9 @@ class ChatMessageRepositoryIT {
     }
 
     @Autowired
+    private AccessProfileRepository accessProfileRepository;
+
+    @Autowired
     private ChatMessageRepository chatMessageRepository;
 
     @Autowired
@@ -124,7 +127,7 @@ class ChatMessageRepositoryIT {
             user.setUsername("chatuser");
             user.setName("Chat User IT");
             user.setPassword("pass123");
-            user.setRole(Role.SELLER);
+            user.setProfile(accessProfileRepository.findByNameIgnoreCase("Comercial").orElseThrow());
             testUser = userRepository.save(user);
 
             TaskTemplate template = new TaskTemplate();

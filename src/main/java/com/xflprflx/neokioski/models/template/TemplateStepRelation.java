@@ -1,7 +1,7 @@
 package com.xflprflx.neokioski.models.template;
 
 
-import com.xflprflx.neokioski.models.enums.Role;
+import com.xflprflx.neokioski.models.access.AccessProfile;
 import jakarta.persistence.*;
 
 import java.util.ArrayList;
@@ -88,18 +88,16 @@ public class TemplateStepRelation {
 
     private String alertSound;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "responsible_role")
-    private Role responsibleRole;
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "responsible_profile_id")
+    private AccessProfile responsibleProfile;
 
-    @ElementCollection(fetch = FetchType.LAZY)
-    @Enumerated(EnumType.STRING)
-    @CollectionTable(name = "tb_template_step_relation_alert_roles", joinColumns = @JoinColumn(name = "relation_id"))
-    @Column(name = "role")
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "tb_template_step_relation_alert_profiles", joinColumns = @JoinColumn(name = "relation_id"),
+            inverseJoinColumns = @JoinColumn(name = "profile_id"))
     @org.hibernate.annotations.Fetch(org.hibernate.annotations.FetchMode.SUBSELECT)
-    @org.hibernate.annotations.Cache(usage = org.hibernate.annotations.CacheConcurrencyStrategy.READ_WRITE)
     @org.hibernate.annotations.BatchSize(size = 50)
-    private Set<Role> alertRoles = new HashSet<>();
+    private Set<AccessProfile> alertProfiles = new HashSet<>();
 
     public TemplateStepRelation() {
     }
@@ -249,20 +247,20 @@ public class TemplateStepRelation {
         this.alertSound = alertSound;
     }
 
-    public Role getResponsibleRole() {
-        return responsibleRole;
+    public AccessProfile getResponsibleProfile() {
+        return responsibleProfile;
     }
 
-    public void setResponsibleRole(Role responsibleRole) {
-        this.responsibleRole = responsibleRole;
+    public void setResponsibleProfile(AccessProfile responsibleProfile) {
+        this.responsibleProfile = responsibleProfile;
     }
 
-    public Set<Role> getAlertRoles() {
-        return alertRoles;
+    public Set<AccessProfile> getAlertProfiles() {
+        return alertProfiles;
     }
 
-    public void setAlertRoles(Set<Role> alertRoles) {
-        this.alertRoles = alertRoles;
+    public void setAlertProfiles(Set<AccessProfile> alertProfiles) {
+        this.alertProfiles = alertProfiles;
     }
 
     /**

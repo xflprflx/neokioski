@@ -1,7 +1,7 @@
 package com.xflprflx.neokioski.performance;
 
 import com.xflprflx.neokioski.models.*;
-import com.xflprflx.neokioski.models.enums.Role;
+import com.xflprflx.neokioski.repositories.AccessProfileRepository;
 import com.xflprflx.neokioski.models.enums.SlaStatus;
 import com.xflprflx.neokioski.models.enums.TaskSlaUnit;
 import com.xflprflx.neokioski.models.template.TaskSlaConfig;
@@ -63,6 +63,9 @@ public class DashboardPerformanceIT {
     }
 
     // Injeção de dependências do Spring
+    @Autowired
+    private AccessProfileRepository accessProfileRepository;
+
     @Autowired
     private DashboardService dashboardService; // O serviço que vamos testar
 
@@ -128,7 +131,7 @@ public class DashboardPerformanceIT {
             user.setName("Usuário Teste IT");
             user.setUsername("testit");
             user.setPassword("password");
-            user.setRole(Role.ADMIN);
+            user.setProfile(accessProfileRepository.findByNameIgnoreCase("Administrador").orElseThrow());
             user = userRepository.save(user);
 
             // 3. Cria um Template de Tarefa

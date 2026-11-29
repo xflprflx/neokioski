@@ -22,7 +22,6 @@ import com.vaadin.flow.server.StreamResource;
 import com.xflprflx.neokioski.models.Group;
 import com.xflprflx.neokioski.models.Task;
 import com.xflprflx.neokioski.models.User;
-import com.xflprflx.neokioski.models.enums.Role;
 import com.xflprflx.neokioski.models.template.TaskTemplate;
 import com.xflprflx.neokioski.services.*;
 import com.xflprflx.neokioski.ui.components.TaskDetailsDialog;

@@ -6,7 +6,6 @@ import com.xflprflx.neokioski.models.access.AccessProfile;
 import com.xflprflx.neokioski.models.access.Permission;
 import com.xflprflx.neokioski.models.enums.AccessLevel;
 import com.xflprflx.neokioski.models.enums.AccessResource;
-import com.xflprflx.neokioski.models.enums.Role;
 import com.xflprflx.neokioski.repositories.AccessGrantRepository;
 import com.xflprflx.neokioski.repositories.AccessProfileRepository;
 import com.xflprflx.neokioski.repositories.UserRepository;
@@ -143,6 +142,13 @@ public class AccessService {
         return profilePermissions(actor).containsAll(withImpliedRead(fresh.getPermissions()));
     }
 
+    /** Todos os perfis, em ordem alfabética (para combos de responsável/alerta; não expõe permissões na UI). */
+    public java.util.List<AccessProfile> listAllProfiles() {
+        return profileRepository.findAll().stream()
+                .sorted(java.util.Comparator.comparing(AccessProfile::getName, String.CASE_INSENSITIVE_ORDER))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
     /** Perfis que o ator pode atribuir a usuários, em ordem alfabética. */
     public java.util.List<AccessProfile> assignableProfiles(User actor) {
         return profileRepository.findAll().stream()
@@ -189,7 +195,7 @@ public class AccessService {
     private Snapshot compute(User user, Instant now) {
         Instant expiresAt = now.plusMillis(CACHE_TTL_MILLIS);
         AccessProfile profile = resolveProfile(user);
-        boolean superAdmin = profile != null ? profile.isSystemProfile() : user.getRole() == Role.ADMIN;
+        boolean superAdmin = profile != null && profile.isSystemProfile();
         Set<Permission> profilePermissions = profile != null ? new HashSet<>(profile.getPermissions()) : new HashSet<>();
 
         Set<Permission> granted = new HashSet<>();
@@ -204,23 +210,16 @@ public class AccessService {
         return new Snapshot(superAdmin, profilePermissions, granted, expiresAt);
     }
 
-    /** Recarrega o perfil do banco (sempre fresco) ou, para dados legados, deduz pela função operacional. */
+    /** Recarrega o perfil do banco (sempre fresco). Usuário sem perfil não tem nenhuma permissão. */
     private AccessProfile resolveProfile(User user) {
-        if (user.getProfile() != null && user.getProfile().getId() != null) {
-            return profileRepository.findById(user.getProfile().getId()).orElse(user.getProfile());
-        }
-        if (user.getProfile() != null) {
-            return user.getProfile();
-        }
-        if (user.getRole() == null) {
+        AccessProfile profile = user.getProfile();
+        if (profile == null) {
             return null;
         }
-        String name = switch (user.getRole()) {
-            case ADMIN -> "Administrador";
-            case SELLER -> "Comercial";
-            case LOGISTICS -> "Logística";
-        };
-        return profileRepository.findByNameIgnoreCase(name).orElse(null);
+        if (profile.getId() != null) {
+            return profileRepository.findById(profile.getId()).orElse(profile);
+        }
+        return profile;
     }
 
     private static boolean holds(Set<Permission> permissions, AccessResource resource, AccessLevel level) {

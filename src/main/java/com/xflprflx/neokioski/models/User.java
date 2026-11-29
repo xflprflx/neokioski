@@ -1,7 +1,6 @@
 package com.xflprflx.neokioski.models;
 
 import com.xflprflx.neokioski.models.access.AccessProfile;
-import com.xflprflx.neokioski.models.enums.Role;
 import jakarta.persistence.*;
 
 import org.hibernate.annotations.BatchSize;
@@ -39,11 +38,8 @@ public class User {
     @Column(nullable = false)
     private String password;
     private boolean isActive;
-    @Enumerated(EnumType.STRING)
-    private Role role;
-
-    @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "profile_id")
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "profile_id", nullable = false)
     private AccessProfile profile;
 
     private boolean notifyStoreOrder;
@@ -121,23 +117,9 @@ public class User {
         this.profile = profile;
     }
 
-    /**
-     * Super administrador: possui o perfil de sistema (todas as permissões). Enquanto o usuário não
-     * tiver perfil associado (dados legados), cai para a função operacional ADMIN.
-     */
+    /** Super administrador: possui o perfil de sistema (todas as permissões). */
     public boolean isSuperAdmin() {
-        if (profile != null) {
-            return profile.isSystemProfile();
-        }
-        return role == Role.ADMIN;
-    }
-
-    public Role getRole() {
-        return role;
-    }
-
-    public void setRole(Role role) {
-        this.role = role;
+        return profile != null && profile.isSystemProfile();
     }
 
     public Set<Group> getGroups() {

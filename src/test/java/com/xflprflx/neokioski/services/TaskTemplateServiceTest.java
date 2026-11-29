@@ -1,6 +1,5 @@
 package com.xflprflx.neokioski.services;
 
-import com.xflprflx.neokioski.models.enums.Role;
 import com.xflprflx.neokioski.models.enums.TaskSlaUnit;
 import com.xflprflx.neokioski.models.template.*;
 import com.xflprflx.neokioski.repositories.*;

@@ -4,7 +4,7 @@ import com.xflprflx.neokioski.models.ChatMessage;
 import com.xflprflx.neokioski.models.Group;
 import com.xflprflx.neokioski.models.Task;
 import com.xflprflx.neokioski.models.User;
-import com.xflprflx.neokioski.models.enums.Role;
+import com.xflprflx.neokioski.repositories.AccessProfileRepository;
 import com.xflprflx.neokioski.models.template.TaskTemplate;
 import com.xflprflx.neokioski.repositories.ChatMessageRepository;
 import com.xflprflx.neokioski.repositories.GroupRepository;
@@ -85,6 +85,9 @@ class ChatPerformanceIT {
     }
 
     @Autowired
+    private AccessProfileRepository accessProfileRepository;
+
+    @Autowired
     private ChatService chatService;
 
     @Autowired
@@ -149,13 +152,19 @@ class ChatPerformanceIT {
             user.setUsername("tester");
             user.setName("Tester");
             user.setPassword("pass");
-            user.setRole(Role.SELLER);
+            user.setActive(true);
+            user.setProfile(accessProfileRepository.findByNameIgnoreCase("Comercial").orElseThrow());
             user = userRepository.save(user);
 
             // Criando o Template da Tarefa (Contexto do negócio)
             TaskTemplate template = new TaskTemplate();
             template.setName("Test Template");
             template = templateRepository.save(template);
+
+            // As operações de chat/tarefa agora exigem permissão: autentica como o autor das mensagens (perfil Comercial).
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                    new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                            "tester", "n/a", java.util.List.of()));
 
             // 4. SIMULAÇÃO DE CARGA
             // Criamos 5 mensagens com tarefas associadas para testar se o carregamento
@@ -171,6 +180,8 @@ class ChatPerformanceIT {
             }
             return null;
         });
+
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
 
         // 5. LIMPEZA DO CACHE (L1 CACHE)
         // O EntityManager do JPA mantém objetos em memória. Para testar performance REAL

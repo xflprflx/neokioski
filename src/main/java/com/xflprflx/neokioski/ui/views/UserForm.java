@@ -16,7 +16,6 @@ import com.vaadin.flow.data.binder.BeanValidationBinder;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.shared.Registration;
 import com.xflprflx.neokioski.models.User;
-import com.xflprflx.neokioski.models.enums.Role;
 
 /**
  * Formulário visual utilizado para cadastro e edição dos usuários do sistema e suas permissões (Roles).
@@ -25,7 +24,6 @@ public class UserForm extends FormLayout {
     TextField name = new TextField("Nome");
     TextField username = new TextField("Username");
     PasswordField password = new PasswordField("Senha");
-    ComboBox<Role> role = new ComboBox<>("Função operacional");
     ComboBox<com.xflprflx.neokioski.models.access.AccessProfile> profile = new ComboBox<>("Perfil de acesso");
     Checkbox isActive = new Checkbox("Ativo");
     Checkbox notifyStoreOrder = new Checkbox("Notificar pedido loja?");
@@ -45,7 +43,6 @@ public class UserForm extends FormLayout {
         
         binder.forField(name).asRequired().bind(User::getName, User::setName);
         binder.forField(username).asRequired().bind(User::getUsername, User::setUsername);
-        binder.forField(role).asRequired().bind(User::getRole, User::setRole);
         binder.forField(profile).asRequired("Selecione o perfil de acesso").bind(User::getProfile, User::setProfile);
         binder.forField(isActive).bind(User::isActive, User::setActive);
         binder.forField(notifyStoreOrder).bind(User::isNotifyStoreOrder, User::setNotifyStoreOrder);
@@ -97,16 +94,13 @@ public class UserForm extends FormLayout {
                 }
             });
 
-        role.setItems(Role.values());
-        role.setItemLabelGenerator(Role::getDescription);
-        role.setHelperText("Define quem é responsável por etapas e recebe alertas. Não concede acesso.");
         profile.setItemLabelGenerator(com.xflprflx.neokioski.models.access.AccessProfile::getName);
-        profile.setHelperText("Define o que o usuário pode acessar.");
+        profile.setHelperText("Define o que o usuário pode acessar e a qual setor ele pertence (responsável por etapas e alertas).");
 
         /*
          * Adiciona o(s) componente(s) visual(is) ao layout atual do Vaadin.
          */
-        add(name, username, password, profile, role, isActive, notifyStoreOrder, notifyChatSounds, createButtonsLayout());
+        add(name, username, password, profile, isActive, notifyStoreOrder, notifyChatSounds, createButtonsLayout());
     }
 
     /**

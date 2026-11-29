@@ -1,7 +1,7 @@
 package com.xflprflx.neokioski.services;
 
 import com.xflprflx.neokioski.models.*;
-import com.xflprflx.neokioski.models.enums.Role;
+import com.xflprflx.neokioski.support.TestProfiles;
 import com.xflprflx.neokioski.repositories.ChatMessageRepository;
 import com.xflprflx.neokioski.repositories.MessageReactionRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +49,7 @@ class ChatServiceTest {
         user = new User();
         user.setId(1L);
         user.setUsername("testuser");
-        user.setRole(Role.SELLER);
+        user.setProfile(TestProfiles.seller());
 
         savedMessage = new ChatMessage("Olá", user, group, null);
         savedMessage.setId(10L);
@@ -79,11 +79,11 @@ class ChatServiceTest {
             return m;
         });
 
-        ChatMessage result = chatService.sendMessage("Alerta", user, group, null, "beep.mp3", "ADMIN");
+        ChatMessage result = chatService.sendMessage("Alerta", user, group, null, "beep.mp3", "1");
 
         assertNotNull(result);
         assertEquals("beep.mp3", result.getAlertSound());
-        assertEquals("ADMIN", result.getAlertRoles());
+        assertEquals("1", result.getAlertRoles());
     }
 
     // =====================================================================
@@ -209,7 +209,7 @@ class ChatServiceTest {
         List<ChatMessage> received = new ArrayList<>();
         chatService.register(group.getId(), received::add);
 
-        chatService.broadcastSoundOnly("beep.mp3", "ADMIN", group);
+        chatService.broadcastSoundOnly("beep.mp3", "1", group);
 
         assertEquals(1, received.size());
         assertEquals("beep.mp3", received.get(0).getAlertSound());
@@ -443,7 +443,7 @@ class ChatServiceTest {
     void deleteMessage_adminDeletesOthersMessage_marksAsDeleted() {
         User admin = new User();
         admin.setId(2L);
-        admin.setRole(Role.ADMIN);
+        admin.setProfile(TestProfiles.admin());
         ChatMessage msg = new ChatMessage("Mensagem", user, group, null);
         msg.setId(1L);
         when(repository.findByIdWithFullGraph(1L)).thenReturn(Optional.of(msg));
@@ -460,7 +460,7 @@ class ChatServiceTest {
     void deleteMessage_unauthorizedUser_doesNotDelete() {
         User otherUser = new User();
         otherUser.setId(2L);
-        otherUser.setRole(Role.SELLER);
+        otherUser.setProfile(TestProfiles.seller());
         ChatMessage msg = new ChatMessage("Mensagem", user, group, null);
         msg.setId(1L);
         when(repository.findByIdWithFullGraph(1L)).thenReturn(Optional.of(msg));
@@ -534,7 +534,7 @@ class ChatServiceTest {
         when(repository.findByTaskOrderByIdAsc(task)).thenReturn(List.of(firstMsg));
 
         // WHEN: O serviço dispara o alerta
-        chatService.sendSystemAlertForTask("Alerta SLA", task, "alarm.mp3", "ADMIN");
+        chatService.sendSystemAlertForTask("Alerta SLA", task, "alarm.mp3", "1");
 
         // THEN: O repositório é invocado via o métodx que agora possui @EntityGraph
         verify(repository).findByTaskOrderByIdAsc(task);
@@ -546,10 +546,10 @@ class ChatServiceTest {
         Task task = buildTask();
         when(repository.findByTaskOrderByIdAsc(task)).thenReturn(List.of());
 
-        ChatMessage result = chatService.sendSystemAlertForTask("Prazo expirado", task, "urgent.mp3", "SELLER,ADMIN");
+        ChatMessage result = chatService.sendSystemAlertForTask("Prazo expirado", task, "urgent.mp3", "2,1");
 
         assertEquals("urgent.mp3", result.getAlertSound());
-        assertEquals("SELLER,ADMIN", result.getAlertRoles());
+        assertEquals("2,1", result.getAlertRoles());
         assertTrue(result.getId() < 0, "Alerta volátil deve ter ID negativo");
     }
 

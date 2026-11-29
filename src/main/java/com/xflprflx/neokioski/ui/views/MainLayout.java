@@ -416,7 +416,7 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
                 userService.findById(u.getId()).ifPresentOrElse(freshUser -> {
                     
                     System.out.println("[DEBUG-SOUND] Usuário: " + freshUser.getUsername() + 
-                                     " | Role: " + (freshUser.getRole() != null ? freshUser.getRole().name() : "NULL") +
+                                     " | Role: " + (freshUser.getProfile() != null ? freshUser.getProfile().getName() : "NULL") +
                                      " | Pedidos: " + freshUser.isNotifyStoreOrder() + 
                                      " | Chat: " + freshUser.isNotifyChatSounds());
 
@@ -444,30 +444,8 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
                     if (message.getAlertSound() != null && !message.getAlertSound().isEmpty()) {
                         System.out.println("[DEBUG-SOUND] Operacional: " + message.getAlertSound() + " | Roles: " + message.getAlertRoles());
                         
-                        boolean hasRoleAccess = true;
-                        /*
-                         * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-                         */
-                        if (message.getAlertRoles() != null && !message.getAlertRoles().isEmpty()) {
-                            hasRoleAccess = false;
-                            String[] roles = message.getAlertRoles().split(",");
-                            /*
-                             * Inicia um laço de repetição (for) para iterar sobre os elementos visuais ou coleções de dados.
-                             */
-                            for (String rStr : roles) {
-                                String userRole = (freshUser.getRole() != null) ? freshUser.getRole().name() : "NULL";
-                                String targetRole = rStr.trim();
-                                
-                                /*
-                                 * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-                                 */
-                                if (userRole.equalsIgnoreCase(targetRole)) {
-                                    hasRoleAccess = true;
-                                    break;
-                                }
-                            }
-                        }
-                        
+                        boolean hasRoleAccess = com.xflprflx.neokioski.utils.AlertProfileUtils.isTargeted(message.getAlertRoles(), freshUser);
+
                         System.out.println("[DEBUG-SOUND] hasRoleAccess: " + hasRoleAccess);
 
                         /*

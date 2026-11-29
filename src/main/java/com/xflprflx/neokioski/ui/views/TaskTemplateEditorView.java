@@ -45,7 +45,7 @@ import com.xflprflx.neokioski.services.TaskTemplateService;
 import com.xflprflx.neokioski.services.UserService;
 import com.xflprflx.neokioski.services.SoundService;
 import com.xflprflx.neokioski.models.User;
-import com.xflprflx.neokioski.models.enums.Role;
+import com.xflprflx.neokioski.models.access.AccessProfile;
 import com.xflprflx.neokioski.ui.utils.TaskUIUtils;
 import jakarta.annotation.security.RolesAllowed;
 
@@ -72,8 +72,8 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
     private Checkbox playAlertSoundUI = new Checkbox();
     private ComboBox<String> globalAlertSoundCombo = new ComboBox<>();
     private Button playGlobalSoundBtn = new Button(VaadinIcon.PLAY.create());
-    private MultiSelectComboBox<Role> globalAlertRolesCombo = new MultiSelectComboBox<>("Perfis que ouvem (vazio = todos)");
-    private ComboBox<Role> defaultResponsibleRoleCombo = new ComboBox<>("Setor Responsável Inicial");
+    private MultiSelectComboBox<AccessProfile> globalAlertRolesCombo = new MultiSelectComboBox<>("Perfis que ouvem (vazio = todos)");
+    private ComboBox<AccessProfile> defaultResponsibleRoleCombo = new ComboBox<>("Setor Responsável Inicial");
     private Checkbox registraNoRelatorioLojaUI = new Checkbox();
     private Checkbox requiresUniquenessUI = new Checkbox();
     private IntegerField sortOrderField = new IntegerField("Ordem de Exibição");
@@ -133,8 +133,8 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
         public InputType responseInputType = InputType.TEXT;
         public List<String> responseOptions = new ArrayList<>();
         public String alertSound;
-        public Set<Role> alertRoles = new HashSet<>();
-        public Role responsibleRole;
+        public Set<AccessProfile> alertProfiles = new HashSet<>();
+        public AccessProfile responsibleProfile;
     }
 
     public static class AlertDTO {
@@ -145,7 +145,7 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
         public TaskSlaUnit timeoutUnit = TaskSlaUnit.MINUTES;
         public String alertMessage;
         public String alertSound;
-        public Set<Role> alertRoles = new HashSet<>();
+        public Set<AccessProfile> alertProfiles = new HashSet<>();
     }
 
     public static class SlaDTO {
@@ -178,9 +178,11 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
     private final TaskTemplateService templateService;
     private final GroupService groupService;
     private final UserService userService;
+    private final com.xflprflx.neokioski.services.AccessService accessService;
     private final SoundService soundService;
 
-    public TaskTemplateEditorView(TaskTemplateService templateService, GroupService groupService, UserService userService, SoundService soundService) {
+    public TaskTemplateEditorView(TaskTemplateService templateService, GroupService groupService, UserService userService, SoundService soundService, com.xflprflx.neokioski.services.AccessService accessService) {
+        this.accessService = accessService;
         this.templateService = templateService;
         this.groupService = groupService;
         this.userService = userService;
@@ -481,8 +483,8 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
         playGlobalSoundBtn.addThemeVariants(ButtonVariant.LUMO_ICON, ButtonVariant.LUMO_TERTIARY);
 
         globalAlertRolesCombo.setVisible(false);
-        globalAlertRolesCombo.setItems(Role.values());
-        globalAlertRolesCombo.setItemLabelGenerator(Role::getDescription);
+        globalAlertRolesCombo.setItems(accessService.listAllProfiles());
+        globalAlertRolesCombo.setItemLabelGenerator(AccessProfile::getName);
 
         playAlertSoundUI.addValueChangeListener(e -> {
             globalAlertSoundCombo.setVisible(e.getValue());
@@ -511,8 +513,8 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
         Span uniquenessText = new Span("Validar unicidade (evitar duplicados)?");
         uniquenessLayout.add(requiresUniquenessUI, uniquenessText);
 
-        defaultResponsibleRoleCombo.setItems(Role.values());
-        defaultResponsibleRoleCombo.setItemLabelGenerator(Role::getDescription);
+        defaultResponsibleRoleCombo.setItems(accessService.listAllProfiles());
+        defaultResponsibleRoleCombo.setItemLabelGenerator(AccessProfile::getName);
         defaultResponsibleRoleCombo.setClearButtonVisible(true);
         defaultResponsibleRoleCombo.setWidthFull();
 
@@ -800,9 +802,9 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
         });
         playBtn.addThemeVariants(ButtonVariant.LUMO_ICON, ButtonVariant.LUMO_TERTIARY);
 
-        MultiSelectComboBox<Role> rolesCombo = new MultiSelectComboBox<>("Perfis que ouvem (vazio = todos)");
-        rolesCombo.setItems(Role.values());
-        rolesCombo.setItemLabelGenerator(Role::getDescription);
+        MultiSelectComboBox<AccessProfile> rolesCombo = new MultiSelectComboBox<>("Perfis que ouvem (vazio = todos)");
+        rolesCombo.setItems(accessService.listAllProfiles());
+        rolesCombo.setItemLabelGenerator(AccessProfile::getName);
         rolesCombo.setWidthFull();
 
         HorizontalLayout soundLayout = new HorizontalLayout(soundCombo, playBtn, rolesCombo);
@@ -822,7 +824,7 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
             /*
              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
              */
-            if (existingDto.alertRoles != null) rolesCombo.setValue(existingDto.alertRoles);
+            if (existingDto.alertProfiles != null) rolesCombo.setValue(existingDto.alertProfiles);
         }
 
         VerticalLayout layout = new VerticalLayout(startStepCombo, stepCombo, timeLayout, messageField, soundLayout, suggestionWrapper);
@@ -848,7 +850,7 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
                 dto.timeoutUnit = unitCombo.getValue();
                 dto.alertMessage = messageField.getValue();
                 dto.alertSound = soundCombo.getValue();
-                dto.alertRoles = new HashSet<>(rolesCombo.getValue());
+                dto.alertProfiles = new HashSet<>(rolesCombo.getValue());
                 
                 /*
                  * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
@@ -1311,18 +1313,18 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
         });
         playBtn.addThemeVariants(ButtonVariant.LUMO_ICON, ButtonVariant.LUMO_TERTIARY);
 
-        MultiSelectComboBox<Role> rolesCombo = new MultiSelectComboBox<>("Perfis que ouvem (vazio = todos)");
-        rolesCombo.setItems(Role.values());
-        rolesCombo.setItemLabelGenerator(Role::getDescription);
+        MultiSelectComboBox<AccessProfile> rolesCombo = new MultiSelectComboBox<>("Perfis que ouvem (vazio = todos)");
+        rolesCombo.setItems(accessService.listAllProfiles());
+        rolesCombo.setItemLabelGenerator(AccessProfile::getName);
         rolesCombo.setWidthFull();
 
         HorizontalLayout soundLayout = new HorizontalLayout(soundCombo, playBtn, rolesCombo);
         soundLayout.setWidthFull();
         soundLayout.setAlignItems(FlexComponent.Alignment.END);
 
-        ComboBox<Role> responsibleRoleCombo = new ComboBox<>("Setor Responsável");
-        responsibleRoleCombo.setItems(Role.values());
-        responsibleRoleCombo.setItemLabelGenerator(Role::getDescription);
+        ComboBox<AccessProfile> responsibleRoleCombo = new ComboBox<>("Setor Responsável");
+        responsibleRoleCombo.setItems(accessService.listAllProfiles());
+        responsibleRoleCombo.setItemLabelGenerator(AccessProfile::getName);
         responsibleRoleCombo.setWidthFull();
         responsibleRoleCombo.setClearButtonVisible(true);
 
@@ -1334,8 +1336,8 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
             /*
              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
              */
-            if (existingDto.alertRoles != null) rolesCombo.setValue(existingDto.alertRoles);
-            responsibleRoleCombo.setValue(existingDto.responsibleRole);
+            if (existingDto.alertProfiles != null) rolesCombo.setValue(existingDto.alertProfiles);
+            responsibleRoleCombo.setValue(existingDto.responsibleProfile);
         }
 
         VerticalLayout layout = new VerticalLayout(
@@ -1371,8 +1373,8 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
             dto.responseIsCompact = responseIsCompactCheck.getValue();
             dto.responseInputType = responseInputTypeCombo.getValue();
             dto.alertSound = soundCombo.getValue();
-            dto.alertRoles = new HashSet<>(rolesCombo.getValue());
-            dto.responsibleRole = responsibleRoleCombo.getValue();
+            dto.alertProfiles = new HashSet<>(rolesCombo.getValue());
+            dto.responsibleProfile = responsibleRoleCombo.getValue();
             /*
              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
              */
@@ -2230,9 +2232,9 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
         t.getAuthorizingUsers().addAll(authorizingUsersCombo.getValue());
         t.setPlayAlertSound(playAlertSoundUI.getValue());
         t.setAlertSound(globalAlertSoundCombo.getValue());
-        t.getAlertRoles().clear();
-        t.getAlertRoles().addAll(globalAlertRolesCombo.getValue());
-        t.setDefaultResponsibleRole(defaultResponsibleRoleCombo.getValue());
+        t.getAlertProfiles().clear();
+        t.getAlertProfiles().addAll(globalAlertRolesCombo.getValue());
+        t.setDefaultResponsibleProfile(defaultResponsibleRoleCombo.getValue());
         t.setRegistraNoRelatorioLoja(registraNoRelatorioLojaUI.getValue());
         t.setRequiresUniqueness(requiresUniquenessUI.getValue());
         t.getGroups().clear();
@@ -2329,8 +2331,8 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
             /*
              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
              */
-            if (dto.alertRoles != null) rel.getAlertRoles().addAll(dto.alertRoles);
-            rel.setResponsibleRole(dto.responsibleRole);
+            if (dto.alertProfiles != null) rel.getAlertProfiles().addAll(dto.alertProfiles);
+            rel.setResponsibleProfile(dto.responsibleProfile);
             
             /*
              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
@@ -2393,7 +2395,7 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
                 /*
                  * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
                  */
-                if (dto.alertRoles != null) alert.getAlertRoles().addAll(dto.alertRoles);
+                if (dto.alertProfiles != null) alert.getAlertProfiles().addAll(dto.alertProfiles);
                 taskAlerts.add(alert);
             }
         }
@@ -2481,11 +2483,11 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
                 authorizingUsersCombo.setVisible(t.isRequiresSignature());
                 playAlertSoundUI.setValue(t.isPlayAlertSound());
                 globalAlertSoundCombo.setValue(t.getAlertSound());
-                globalAlertRolesCombo.setValue(new HashSet<>(t.getAlertRoles()));
+                globalAlertRolesCombo.setValue(new HashSet<>(t.getAlertProfiles()));
                 globalAlertSoundCombo.setVisible(t.isPlayAlertSound());
                 globalAlertRolesCombo.setVisible(t.isPlayAlertSound());
                 playGlobalSoundBtn.setVisible(t.isPlayAlertSound());
-                defaultResponsibleRoleCombo.setValue(t.getDefaultResponsibleRole());
+                defaultResponsibleRoleCombo.setValue(t.getDefaultResponsibleProfile());
                 registraNoRelatorioLojaUI.setValue(t.isRegistraNoRelatorioLoja());
                 requiresUniquenessUI.setValue(t.isRequiresUniqueness());
                 sortOrderField.setValue(t.getSortOrder());
@@ -2536,8 +2538,8 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
                     dto.responseIsCompact = sr.isResponseIsCompact();
                     dto.responseInputType = sr.getResponseInputType();
                     dto.alertSound = sr.getAlertSound();
-                    dto.alertRoles = new HashSet<>(sr.getAlertRoles());
-                    dto.responsibleRole = sr.getResponsibleRole();
+                    dto.alertProfiles = new HashSet<>(sr.getAlertProfiles());
+                    dto.responsibleProfile = sr.getResponsibleProfile();
                     if (sr.getResponseOptions() != null) {
                         dto.responseOptions = sr.getResponseOptions().stream()
                                 .map(TaskFieldOption::getOptionLabel)
@@ -2568,7 +2570,7 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
                     dto.timeoutUnit = alert.getTimeoutUnit();
                     dto.alertMessage = alert.getAlertMessage();
                     dto.alertSound = alert.getAlertSound();
-                    dto.alertRoles = new HashSet<>(alert.getAlertRoles());
+                    dto.alertProfiles = new HashSet<>(alert.getAlertProfiles());
                     alerts.add(dto);
                 }
                 alertsGrid.getDataProvider().refreshAll();

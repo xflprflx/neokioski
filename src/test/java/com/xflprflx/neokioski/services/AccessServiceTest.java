@@ -6,7 +6,6 @@ import com.xflprflx.neokioski.models.access.AccessProfile;
 import com.xflprflx.neokioski.models.access.Permission;
 import com.xflprflx.neokioski.models.enums.AccessLevel;
 import com.xflprflx.neokioski.models.enums.AccessResource;
-import com.xflprflx.neokioski.models.enums.Role;
 import com.xflprflx.neokioski.repositories.AccessGrantRepository;
 import com.xflprflx.neokioski.repositories.AccessProfileRepository;
 import com.xflprflx.neokioski.repositories.UserRepository;
@@ -64,7 +63,6 @@ class AccessServiceTest {
         User u = new User();
         u.setId(id);
         u.setUsername("u" + id);
-        u.setRole(Role.SELLER);
         u.setProfile(profile);
         return u;
     }
@@ -161,26 +159,13 @@ class AccessServiceTest {
     }
 
     @Test
-    @DisplayName("Dados legados sem perfil: role ADMIN continua super admin; demais usam o perfil de mesmo nome")
-    void legacyUserWithoutProfileFallsBackToRole() {
-        User admin = user(8L, null);
-        admin.setRole(Role.ADMIN);
-        assertTrue(service.canWrite(admin, AccessResource.USERS));
-
-        User seller = user(9L, null);
-        AccessProfile comercial = profile(20L, "Comercial", false, Permission.of(AccessResource.CHAT, AccessLevel.READ));
-        when(profileRepository.findByNameIgnoreCase("Comercial")).thenReturn(Optional.of(comercial));
-        assertTrue(service.canRead(seller, AccessResource.CHAT));
-        assertFalse(service.canRead(seller, AccessResource.USERS));
-    }
-
-    @Test
-    @DisplayName("Usuário nulo ou sem dados nunca tem acesso")
-    void nullIsDenied() {
+    @DisplayName("Usuário sem perfil ou nulo nunca tem acesso (falha fechado)")
+    void userWithoutProfileIsDenied() {
         assertFalse(service.can(null, AccessResource.HOME, AccessLevel.READ));
         User noProfile = user(10L, null);
-        noProfile.setRole(null);
         assertFalse(service.can(noProfile, AccessResource.HOME, AccessLevel.READ));
+        assertFalse(service.can(noProfile, AccessResource.USERS, AccessLevel.WRITE));
+        assertFalse(service.isSuperAdmin(noProfile));
     }
 
     @Test

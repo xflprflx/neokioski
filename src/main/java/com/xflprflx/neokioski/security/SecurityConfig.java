@@ -90,7 +90,7 @@ public class SecurityConfig {
                 .map(u -> User.builder()
                         .username(u.getUsername())
                         .password(u.getPassword())
-                        .roles(u.getRole().name())
+                        .authorities("ROLE_USER") // o acesso real vem do perfil (AccessService); aqui basta estar autenticado
                         .disabled(!u.isActive())
                         .build())
                 .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado ou desativado."));

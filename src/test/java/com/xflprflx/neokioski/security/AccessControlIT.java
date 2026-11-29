@@ -6,7 +6,6 @@ import com.xflprflx.neokioski.models.access.AccessProfile;
 import com.xflprflx.neokioski.models.access.Permission;
 import com.xflprflx.neokioski.models.enums.AccessLevel;
 import com.xflprflx.neokioski.models.enums.AccessResource;
-import com.xflprflx.neokioski.models.enums.Role;
 import com.xflprflx.neokioski.repositories.AccessProfileRepository;
 import com.xflprflx.neokioski.repositories.UserRepository;
 import com.xflprflx.neokioski.services.AccessAdminService;
@@ -87,6 +86,7 @@ class AccessControlIT {
     @Autowired private AccessAdminService adminService;
     @Autowired private GroupService groupService;
     @Autowired private UserService userService;
+    @Autowired private com.xflprflx.neokioski.services.TaskTemplateService templateService;
 
     private User admin;
     private User logistics;
@@ -103,9 +103,9 @@ class AccessControlIT {
         entityManagerFactory.getCache().evictAll();
         accessService.invalidateAll();
 
-        admin = createUser("admin_it", Role.ADMIN, "Administrador");
-        logistics = createUser("logistica_it", Role.LOGISTICS, "Logística");
-        substitute = createUser("substituto_it", Role.LOGISTICS, "Logística");
+        admin = createUser("admin_it", "Administrador");
+        logistics = createUser("logistica_it", "Logística");
+        substitute = createUser("substituto_it", "Logística");
     }
 
     @AfterEach
@@ -113,13 +113,12 @@ class AccessControlIT {
         SecurityContextHolder.clearContext();
     }
 
-    private User createUser(String username, Role role, String profileName) {
+    private User createUser(String username, String profileName) {
         User u = new User();
         u.setName(username);
         u.setUsername(username);
         u.setPassword("x");
         u.setActive(true);
-        u.setRole(role);
         u.setProfile(profileRepository.findByNameIgnoreCase(profileName).orElseThrow());
         return userRepository.save(u);
     }
@@ -174,6 +173,68 @@ class AccessControlIT {
         assertEquals("Logística", profileOf("l_old"));
     }
 
+    @Test
+    @DisplayName("V38 troca o enum Role por perfis: usuários, responsáveis, perfis de alerta e CSV do chat")
+    void migrationReplacesRoleEnumWithProfiles() {
+        flyway.clean();
+        Flyway.configure().configuration(flyway.getConfiguration()).target("37").load().migrate();
+
+        long admin = profileId("Administrador");
+        long comercial = profileId("Comercial");
+        long logistica = profileId("Logística");
+
+        // Dados "legados": criados depois da V37, só com a role (sem profile_id).
+        jdbc.update("INSERT INTO tb_users (name, username, password, is_active, role, notify_store_order, notify_chat_sounds, deleted) "
+                + "VALUES ('A','novo_admin','x',true,'ADMIN',false,true,false), ('B','novo_log','x',true,'LOGISTICS',false,true,false), "
+                + "('C','sem_role','x',true,NULL,false,true,false)");
+        long template = jdbc.queryForObject("INSERT INTO tb_task_templates (name, play_alert_sound, registra_no_relatorio_loja, "
+                + "requires_signature, show_send_button, sort_order, default_responsible_role) "
+                + "VALUES ('T', false, false, false, true, 0, 'LOGISTICS') RETURNING id", Long.class);
+        jdbc.update("INSERT INTO tb_task_template_alert_roles (task_template_id, role) VALUES (?, 'SELLER'), (?, 'ADMIN')", template, template);
+        long step = jdbc.queryForObject("INSERT INTO tb_task_step_definitions (color_theme, label) VALUES ('blue','S') RETURNING id", Long.class);
+        long relation = jdbc.queryForObject("INSERT INTO tb_template_step_relations (has_response_field, is_finalizer, is_global, "
+                + "is_response_required, response_is_compact, send_notification, should_pulse, step_order, task_step_definition_id, "
+                + "task_template_id, responsible_role) VALUES (false,false,false,false,false,false,false,1,?,?,'ADMIN') RETURNING id",
+                Long.class, step, template);
+        jdbc.update("INSERT INTO tb_template_step_relation_alert_roles (relation_id, role) VALUES (?, 'LOGISTICS')", relation);
+        long alert = jdbc.queryForObject("INSERT INTO tb_task_template_alerts (timeout_value, target_step_id, task_template_id) "
+                + "VALUES (5, ?, ?) RETURNING id", Long.class, step, template);
+        jdbc.update("INSERT INTO tb_task_alert_roles (task_alert_id, role) VALUES (?, 'SELLER')", alert);
+        jdbc.update("INSERT INTO tb_chat_messages (is_deleted, content, alert_roles) VALUES (false, 'a', 'SELLER,ADMIN'), (false, 'b', NULL), (false, 'c', 'DESCONHECIDO')");
+
+        flyway.migrate();
+
+        assertEquals(admin, profileIdOfUser("novo_admin"));
+        assertEquals(logistica, profileIdOfUser("novo_log"));
+        assertEquals(comercial, profileIdOfUser("sem_role"), "sem role cai no perfil menos privilegiado");
+        assertEquals(Long.valueOf(logistica), jdbc.queryForObject(
+                "SELECT default_responsible_profile_id FROM tb_task_templates WHERE id = ?", Long.class, template));
+        assertEquals(Set.of(comercial, admin), Set.copyOf(jdbc.queryForList(
+                "SELECT profile_id FROM tb_task_template_alert_profiles WHERE task_template_id = ?", Long.class, template)));
+        assertEquals(Long.valueOf(admin), jdbc.queryForObject(
+                "SELECT responsible_profile_id FROM tb_template_step_relations WHERE id = ?", Long.class, relation));
+        assertEquals(List.of(logistica), jdbc.queryForList(
+                "SELECT profile_id FROM tb_template_step_relation_alert_profiles WHERE relation_id = ?", Long.class, relation));
+        assertEquals(List.of(comercial), jdbc.queryForList(
+                "SELECT profile_id FROM tb_task_alert_profiles WHERE task_alert_id = ?", Long.class, alert));
+
+        Set<String> csv = Set.of(jdbc.queryForObject("SELECT alert_roles FROM tb_chat_messages WHERE content = 'a'", String.class).split(","));
+        assertEquals(Set.of(String.valueOf(comercial), String.valueOf(admin)), csv);
+        assertNull(jdbc.queryForObject("SELECT alert_roles FROM tb_chat_messages WHERE content = 'b'", String.class));
+        assertNull(jdbc.queryForObject("SELECT alert_roles FROM tb_chat_messages WHERE content = 'c'", String.class), "token desconhecido é descartado");
+
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM information_schema.columns WHERE table_name = 'tb_users' AND column_name = 'role'", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM tb_users WHERE profile_id IS NULL", Integer.class));
+    }
+
+    private long profileId(String name) {
+        return jdbc.queryForObject("SELECT id FROM tb_access_profiles WHERE name = ?", Long.class, name);
+    }
+
+    private long profileIdOfUser(String username) {
+        return jdbc.queryForObject("SELECT profile_id FROM tb_users WHERE username = ?", Long.class, username);
+    }
+
     private String profileOf(String username) {
         return jdbc.queryForObject("SELECT p.name FROM tb_users u JOIN tb_access_profiles p ON p.id = u.profile_id WHERE u.username = ?",
                 String.class, username);
@@ -191,6 +252,40 @@ class AccessControlIT {
         loginAs(admin);
         assertNotNull(groupService.save(newGroup("g2")).getId());
         assertFalse(adminService.listProfiles().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Template grava e recarrega o perfil responsável e os perfis que ouvem alertas (e edição substitui)")
+    void templatePersistsResponsibleAndAlertProfiles() {
+        AccessProfile comercial = profileRepository.findByNameIgnoreCase("Comercial").orElseThrow();
+        AccessProfile logistica = profileRepository.findByNameIgnoreCase("Logística").orElseThrow();
+
+        loginAs(admin);
+        com.xflprflx.neokioski.models.template.TaskTemplate template = new com.xflprflx.neokioski.models.template.TaskTemplate();
+        template.setName("Template com perfis");
+        template.setDefaultResponsibleProfile(logistica);
+        template.getAlertProfiles().add(comercial);
+        template.getAlertProfiles().add(logistica);
+        com.xflprflx.neokioski.models.template.TaskTemplate saved =
+                templateService.saveTemplate(template, List.of(), List.of(), List.of(), List.of(), List.of());
+
+        entityManagerFactory.getCache().evictAll();
+        assertEquals(logistica.getId(), templateService.getTemplateById(saved.getId()).getDefaultResponsibleProfile().getId());
+        assertEquals(Set.of(comercial.getId(), logistica.getId()), Set.copyOf(jdbc.queryForList(
+                "SELECT profile_id FROM tb_task_template_alert_profiles WHERE task_template_id = ?", Long.class, saved.getId())));
+
+        // Edição: troca o responsável e reduz os perfis de alerta.
+        com.xflprflx.neokioski.models.template.TaskTemplate edit = new com.xflprflx.neokioski.models.template.TaskTemplate();
+        edit.setId(saved.getId());
+        edit.setName("Template com perfis");
+        edit.setDefaultResponsibleProfile(comercial);
+        edit.getAlertProfiles().add(comercial);
+        templateService.saveTemplate(edit, List.of(), List.of(), List.of(), List.of(), List.of());
+
+        entityManagerFactory.getCache().evictAll();
+        assertEquals(comercial.getId(), templateService.getTemplateById(saved.getId()).getDefaultResponsibleProfile().getId());
+        assertEquals(List.of(comercial.getId()), jdbc.queryForList(
+                "SELECT profile_id FROM tb_task_template_alert_profiles WHERE task_template_id = ?", Long.class, saved.getId()));
     }
 
     @Test
@@ -250,7 +345,7 @@ class AccessControlIT {
         // Um gestor com USERS+ACCESS_CONTROL de escrita, mas sem TEMPLATES, não consegue conceder TEMPLATES.
         adminService.saveProfile(null, "Gestor de acesso", "teste", Set.of(
                 Permission.of(AccessResource.ACCESS_CONTROL, AccessLevel.WRITE), Permission.of(AccessResource.USERS, AccessLevel.WRITE)));
-        User manager = createUser("gestor_it", Role.LOGISTICS, "Gestor de acesso");
+        User manager = createUser("gestor_it", "Gestor de acesso");
 
         loginAs(manager);
         assertThrows(AccessRuleException.class, () -> adminService.grant(substitute,
@@ -277,7 +372,7 @@ class AccessControlIT {
     @Test
     @DisplayName("Com outro super administrador ativo, é possível desativar um deles; o restante fica protegido")
     void secondSuperAdminMakesDeactivationPossible() {
-        User second = createUser("admin2_it", Role.ADMIN, "Administrador");
+        User second = createUser("admin2_it", "Administrador");
 
         loginAs(admin);
         User toDeactivate = userRepository.findById(second.getId()).orElseThrow();
@@ -296,7 +391,7 @@ class AccessControlIT {
         loginAs(admin);
         adminService.saveProfile(null, "Gestor de usuários", "teste",
                 Set.of(Permission.of(AccessResource.USERS, AccessLevel.WRITE)));
-        User manager = createUser("gestor2_it", Role.LOGISTICS, "Gestor de usuários");
+        User manager = createUser("gestor2_it", "Gestor de usuários");
 
         loginAs(manager);
         User target = userRepository.findById(substitute.getId()).orElseThrow();

@@ -1,7 +1,8 @@
 package com.xflprflx.neokioski.services;
 
 import com.xflprflx.neokioski.models.*;
-import com.xflprflx.neokioski.models.enums.Role;
+import com.xflprflx.neokioski.models.access.AccessProfile;
+import com.xflprflx.neokioski.support.TestProfiles;
 import com.xflprflx.neokioski.models.template.TaskFieldDefinition;
 import com.xflprflx.neokioski.models.template.TaskStepDefinition;
 import com.xflprflx.neokioski.models.template.TaskTemplate;
@@ -68,7 +69,7 @@ class TaskServiceTest {
         when(task.getTaskStepDefinitions()).thenReturn(new LinkedHashSet<>());
         when(template.getTemplateStepRelation()).thenReturn(new LinkedHashSet<>());
         when(template.getAuthorizingUsers()).thenReturn(new LinkedHashSet<>());
-        when(template.getAlertRoles()).thenReturn(new HashSet<>());
+        when(template.getAlertProfiles()).thenReturn(new HashSet<>());
 
         taskService.initializeTaskData(task);
 
@@ -116,7 +117,7 @@ class TaskServiceTest {
         template.setId(1L);
         
         TaskStepDefinition step = buildStep(2L);
-        User user = buildUser(Role.ADMIN);
+        User user = buildUser(TestProfiles.admin());
         user.setUsername("testuser");
 
         TemplateStepRelation rel = buildRelation(step, false);
@@ -222,9 +223,9 @@ class TaskServiceTest {
         return rel;
     }
 
-    private User buildUser(Role role) {
+    private User buildUser(AccessProfile profile) {
         User user = new User();
-        user.setRole(role);
+        user.setProfile(profile);
         return user;
     }
 }

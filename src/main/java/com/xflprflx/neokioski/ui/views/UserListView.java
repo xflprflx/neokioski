@@ -195,7 +195,7 @@ public class UserListView extends VerticalLayout {
         grid.removeAllColumns();
         grid.addColumn(User::getName).setHeader("Nome").setSortable(true);
         grid.addColumn(User::getUsername).setHeader("Username").setSortable(true);
-        grid.addColumn(user -> user.getRole() != null ? user.getRole().getDescription() : "").setHeader("Papel").setSortable(true);
+        grid.addColumn(user -> user.getProfile() != null ? user.getProfile().getName() : "").setHeader("Perfil").setSortable(true);
         grid.addColumn(user -> user.isActive() ? "Sim" : "Não").setHeader("Ativo");
         grid.addColumn(user -> user.isNotifyStoreOrder() ? "Sim" : "Não").setHeader("Alerta Loja");
         

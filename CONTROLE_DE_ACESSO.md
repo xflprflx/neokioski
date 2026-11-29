@@ -38,6 +38,13 @@ Tela: **Controle de Acesso** (`/controle-acesso`), com três abas.
 2. Anotar a view com `@RequiresAccess` e os métodos de escrita do serviço com `@PreAuthorize`.
 3. Se algum perfil não administrador deve ter o recurso, dar a permissão pela tela (o perfil Administrador já recebe automaticamente).
 
-## Função operacional vs. perfil de acesso
+## Perfil substitui o antigo enum `Role`
 
-`Role` (Comercial/Logística/Administrador) continua existindo como **função operacional** (responsável por etapas, destino de alertas). Quem decide o que o usuário pode acessar é o **perfil de acesso**. Os perfis iniciais (migration V37) reproduzem o acesso anterior: usuários existentes foram migrados para o perfil equivalente à sua `Role`.
+O enum `Role` (Administrador/Comercial/Logística) foi removido. O **perfil de acesso** passa a ser o único conceito, e serve para duas coisas:
+
+- **Acesso**: o que o usuário pode ler/escrever (matriz acima).
+- **Setor**: "Setor Responsável" do template/etapa e "Perfis que ouvem" nos alertas apontam para perfis. Criar um perfil novo já o disponibiliza nesses combos.
+
+Migration `V38`: usuários, responsável de template/etapa e perfis de alerta migram do enum para os perfis iniciais (por nome: `ADMIN`→Administrador, `SELLER`→Comercial, `LOGISTICS`→Logística). Usuários sem perfil/role recebem o perfil menos privilegiado (Comercial). O campo `alert_roles` das mensagens de chat passa a guardar **ids de perfil** separados por vírgula (ex.: `2,1`; vazio = todos).
+
+> A V38 localiza os perfis pelos nomes criados na V37. Se algum perfil inicial tiver sido **renomeado** antes de aplicar a V38, o mapeamento daquele perfil é ignorado (responsável/alerta ficam em branco; o usuário cai no perfil menos privilegiado). Aplique as duas migrations juntas ou revise manualmente nesse caso.

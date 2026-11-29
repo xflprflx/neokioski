@@ -2,7 +2,7 @@ package com.xflprflx.neokioski.models.template;
 
 import com.xflprflx.neokioski.models.Group;
 import com.xflprflx.neokioski.models.User;
-import com.xflprflx.neokioski.models.enums.Role;
+import com.xflprflx.neokioski.models.access.AccessProfile;
 import jakarta.persistence.*;
 
 import java.util.ArrayList;
@@ -38,9 +38,9 @@ public class TaskTemplate {
     private boolean registraNoRelatorioLoja = false;
     private String alertSound;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "default_responsible_role")
-    private Role defaultResponsibleRole;
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "default_responsible_profile_id")
+    private AccessProfile defaultResponsibleProfile;
 
     @Column(nullable = false)
     private boolean deleted = false;
@@ -52,13 +52,11 @@ public class TaskTemplate {
     private boolean requiresUniqueness = false;
 
     // #improve_n+1 - Remoção do EAGER forçado nas coleções administrativas que causavam queries em massa quando uma Task era listada
-    @ElementCollection(fetch = FetchType.LAZY)
-    @Enumerated(EnumType.STRING)
-    @CollectionTable(name = "tb_task_template_alert_roles", joinColumns = @JoinColumn(name = "task_template_id"))
-    @Column(name = "role")
-    @org.hibernate.annotations.Cache(usage = org.hibernate.annotations.CacheConcurrencyStrategy.READ_WRITE)
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "tb_task_template_alert_profiles", joinColumns = @JoinColumn(name = "task_template_id"),
+            inverseJoinColumns = @JoinColumn(name = "profile_id"))
     @org.hibernate.annotations.BatchSize(size = 50)
-    private Set<Role> alertRoles = new HashSet<>();
+    private Set<AccessProfile> alertProfiles = new HashSet<>();
 
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
@@ -159,20 +157,20 @@ public class TaskTemplate {
         this.alertSound = alertSound;
     }
 
-    public Role getDefaultResponsibleRole() {
-        return defaultResponsibleRole;
+    public AccessProfile getDefaultResponsibleProfile() {
+        return defaultResponsibleProfile;
     }
 
-    public void setDefaultResponsibleRole(Role defaultResponsibleRole) {
-        this.defaultResponsibleRole = defaultResponsibleRole;
+    public void setDefaultResponsibleProfile(AccessProfile defaultResponsibleProfile) {
+        this.defaultResponsibleProfile = defaultResponsibleProfile;
     }
 
-    public Set<Role> getAlertRoles() {
-        return alertRoles;
+    public Set<AccessProfile> getAlertProfiles() {
+        return alertProfiles;
     }
 
-    public void setAlertRoles(Set<Role> alertRoles) {
-        this.alertRoles = alertRoles;
+    public void setAlertProfiles(Set<AccessProfile> alertProfiles) {
+        this.alertProfiles = alertProfiles;
     }
 
     public Set<Group> getGroups() {
@@ -273,11 +271,11 @@ public class TaskTemplate {
     public boolean equals(Object o) {
         if (o == null || getClass() != o.getClass()) return false;
         TaskTemplate that = (TaskTemplate) o;
-        return Objects.equals(id, that.id) && Objects.equals(name, that.name) && defaultResponsibleRole == that.defaultResponsibleRole;
+        return Objects.equals(id, that.id) && Objects.equals(name, that.name) && Objects.equals(defaultResponsibleProfile, that.defaultResponsibleProfile);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, name, defaultResponsibleRole);
+        return Objects.hash(id, name, defaultResponsibleProfile);
     }
 }

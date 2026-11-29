@@ -214,6 +214,15 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
     /**
      * métodx ou construtor responsável por inicializar componentes visuais, vincular dados (binder) ou tratar eventos de UI.
      */
+    private static final Map<String, String> DYNAMIC_MENTIONS = new LinkedHashMap<>();
+    static {
+        DYNAMIC_MENTIONS.put("criador", "Criador da Tarefa (Original)");
+        DYNAMIC_MENTIONS.put("usuario", "Usuário Atual (Executante)");
+        DYNAMIC_MENTIONS.put("autor_anterior", "Autor da etapa anterior");
+        DYNAMIC_MENTIONS.put("autorizadores", "Usuários Autorizadores");
+        DYNAMIC_MENTIONS.put("resposta", "Resposta informada na etapa");
+    }
+
     private void configureSuggestions() {
         suggestionList = new ListBox<>();
         suggestionList.setRenderer(new com.vaadin.flow.data.renderer.ComponentRenderer<>(user -> {
@@ -222,6 +231,25 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
             username.getStyle().set("font-size", "var(--lumo-font-size-xs)");
             username.getStyle().set("color", "var(--lumo-secondary-text-color)");
             username.getStyle().set("margin-left", "8px");
+
+            // Menções dinâmicas (sem id) ganham selo e descrição para o usuário descobri-las
+            if (user.getId() == null) {
+                Span badge = new Span("Dinâmica");
+                badge.getElement().getThemeList().addAll(List.of("badge", "primary", "small"));
+                Span desc = new Span(DYNAMIC_MENTIONS.getOrDefault(user.getUsername(),
+                        "Menção personalizada (defina os usuários na aba Menções Dinâmicas)"));
+                desc.getStyle()
+                        .set("font-size", "var(--lumo-font-size-xs)")
+                        .set("color", "var(--lumo-secondary-text-color)");
+                Span title = new Span(name, username);
+                title.getStyle().set("display", "flex").set("align-items", "baseline");
+                VerticalLayout info = new VerticalLayout(title, desc);
+                info.setPadding(false);
+                info.setSpacing(false);
+                HorizontalLayout row = new HorizontalLayout(badge, info);
+                row.setAlignItems(com.vaadin.flow.component.orderedlayout.FlexComponent.Alignment.CENTER);
+                return row;
+            }
             /*
              * Retorna o componente renderizado ou o valor da operação atual.
              */
@@ -264,54 +292,29 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
      * métodx ou construtor responsável por inicializar componentes visuais, vincular dados (binder) ou tratar eventos de UI.
      */
     public void showSuggestions(String query) {
-        List<User> suggestions = userService.findAll().stream()
-                .filter(u -> u.getUsername().toLowerCase().contains(query.toLowerCase()) || 
-                             u.getName().toLowerCase().contains(query.toLowerCase()))
-                .collect(Collectors.toList());
+        String q = query.toLowerCase();
+        List<User> suggestions = new ArrayList<>();
 
-        // Adicionar sugestão virtual para o Criador da Tarefa
-        /*
-         * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-         */
-        if ("criador".contains(query.toLowerCase()) || "@criador".contains(query.toLowerCase())) {
-            User virtualCreator = new User();
-            virtualCreator.setName("Criador da Tarefa (Original)");
-            virtualCreator.setUsername("criador");
-            suggestions.add(0, virtualCreator);
-        }
-        
-        // Adicionar sugestão virtual para os Autorizadores
-        /*
-         * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-         */
-        if ("autorizadores".contains(query.toLowerCase()) || "@autorizadores".contains(query.toLowerCase())) {
-            User virtualAuts = new User();
-            virtualAuts.setName("Usuários Autorizadores");
-            virtualAuts.setUsername("autorizadores");
-            suggestions.add(0, virtualAuts);
+        // 1. Menções dinâmicas fixas (resolvidas ao disparar a notificação)
+        DYNAMIC_MENTIONS.forEach((key, label) -> {
+            if (key.contains(q) || label.toLowerCase().contains(q)) {
+                suggestions.add(virtualMention(key, label));
+            }
+        });
+
+        // 2. Menções dinâmicas personalizadas já usadas neste template (ex: @mencao1)
+        for (String p : extractPlaceholders()) {
+            String key = p.substring(1);
+            if (key.toLowerCase().contains(q)) {
+                suggestions.add(virtualMention(key, key));
+            }
         }
 
-        // Adicionar sugestão virtual para o Usuário Atual (Executante)
-        /*
-         * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-         */
-        if ("usuario".contains(query.toLowerCase()) || "@usuario".contains(query.toLowerCase())) {
-            User virtualUser = new User();
-            virtualUser.setName("Usuário Atual (Executante)");
-            virtualUser.setUsername("usuario");
-            suggestions.add(0, virtualUser);
-        }
-        
-        // Adicionar sugestão virtual para o Autor Anterior
-        /*
-         * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-         */
-        if ("autor_anterior".contains(query.toLowerCase()) || "@autor_anterior".contains(query.toLowerCase())) {
-            User virtualPrev = new User();
-            virtualPrev.setName("Autor Anterior");
-            virtualPrev.setUsername("autor_anterior");
-            suggestions.add(suggestions.size() > 1 ? 2 : suggestions.size(), virtualPrev);
-        }
+        // 3. Usuários reais
+        userService.findAll().stream()
+                .filter(u -> u.getUsername().toLowerCase().contains(q) ||
+                             u.getName().toLowerCase().contains(q))
+                .forEach(suggestions::add);
 
         /*
          * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
@@ -326,6 +329,13 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
             suggestionWrapper.getStyle().set("bottom", "100px");
             suggestionWrapper.getStyle().set("left", "50px");
         }
+    }
+
+    private User virtualMention(String username, String label) {
+        User u = new User();
+        u.setName(label);
+        u.setUsername(username);
+        return u;
     }
 
     @com.vaadin.flow.component.ClientCallable

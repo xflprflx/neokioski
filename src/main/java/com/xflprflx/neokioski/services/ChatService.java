@@ -1,5 +1,6 @@
 package com.xflprflx.neokioski.services;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.xflprflx.neokioski.models.ChatMessage;
 import com.xflprflx.neokioski.models.Group;
 import com.xflprflx.neokioski.models.MessageReaction;
@@ -29,6 +30,22 @@ public class ChatService {
     private final TaskService taskService;
     private final Map<Long, List<Consumer<ChatMessage>>> listeners = Collections.synchronizedMap(new HashMap<>());
  
+    private com.xflprflx.neokioski.services.AccessService accessService;
+
+    /** Injeção opcional: sem o serviço de acesso, a moderação cai para o super administrador. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAccessService(com.xflprflx.neokioski.services.AccessService accessService) {
+        this.accessService = accessService;
+    }
+
+    private boolean canModerate(User user) {
+        if (user == null) return false;
+        if (accessService != null) {
+            return accessService.canWrite(user, com.xflprflx.neokioski.models.enums.AccessResource.CHAT_MODERATION);
+        }
+        return user.isSuperAdmin();
+    }
+
     public ChatService(ChatMessageRepository repository, 
                        MessageReactionRepository reactionRepository, 
                        @org.springframework.context.annotation.Lazy TaskService taskService) {
@@ -41,6 +58,7 @@ public class ChatService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('CHAT')")
     public ChatMessage sendMessage(String content, User user, Group group) {
         /*
          * Retorna o resultado final processado pelo métodx.
@@ -52,6 +70,7 @@ public class ChatService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('CHAT')")
     public ChatMessage sendMessage(String content, User user, Group group, ChatMessage replyTo, String alertSound, String alertRoles) {
         ChatMessage message = new ChatMessage(content, user, group, replyTo);
         message.setAlertSound(alertSound);
@@ -88,6 +107,7 @@ public class ChatService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('TASKS')")
     public ChatMessage sendMessageWithTask(String content, User user, Group group, Task task, String alertSound, String alertRoles) {
         ChatMessage message = new ChatMessage(content, user, group, null);
         message.setAlertSound(alertSound);
@@ -243,6 +263,7 @@ public class ChatService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('CHAT')")
     public void toggleReaction(Long messageId, User user, String emoji) {
         repository.findByIdWithFullGraph(messageId).ifPresent(message -> {
             reactionRepository.findByChatMessageAndUserAndEmoji(message, user, emoji)
@@ -265,6 +286,7 @@ public class ChatService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('CHAT')")
     public void editMessage(Long messageId, String newContent, User user) {
         repository.findByIdWithFullGraph(messageId).ifPresent(message -> {
             // Apenas o autor pode editar (ou sistema se necessário, mas aqui assumimos autor)
@@ -285,10 +307,11 @@ public class ChatService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('CHAT')")
     public void deleteMessage(Long messageId, User user) {
         repository.findByIdWithFullGraph(messageId).ifPresent(message -> {
             // Apenas o autor ou ADMIN (opcional, mas foco no autor por enquanto) pode excluir
-            boolean isAdmin = user.getRole() == com.xflprflx.neokioski.models.enums.Role.ADMIN;
+            boolean isAdmin = canModerate(user);
             /*
              * Avalia uma condição (if) para desvio de fluxo da lógica principal.
              */

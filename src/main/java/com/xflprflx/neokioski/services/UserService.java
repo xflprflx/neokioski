@@ -1,5 +1,6 @@
 package com.xflprflx.neokioski.services;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.xflprflx.neokioski.models.User;
 import com.xflprflx.neokioski.repositories.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -19,6 +20,14 @@ public class UserService {
     private final UserRepository repository;
     private final org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
+
+    private AccessService accessService;
+
+    /** Injeção opcional (evita dependência circular e mantém os testes unitários simples). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAccessService(@org.springframework.context.annotation.Lazy AccessService accessService) {
+        this.accessService = accessService;
+    }
 
     public UserService(UserRepository repository, org.springframework.security.crypto.password.PasswordEncoder passwordEncoder, EntityManager entityManager) {
         this.repository = repository;
@@ -83,6 +92,7 @@ public class UserService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('USERS')")
     public void save(User user) {
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.
@@ -90,6 +100,7 @@ public class UserService {
         if (user == null) {
             return;
         }
+        validateProfileChange(user);
         
         // Se o usuário já existe e a senha está vazia, mantemos a senha antiga
         /*
@@ -113,9 +124,63 @@ public class UserService {
     }
 
     /**
+     * Regras anti-escalada na troca de perfil: o ator só atribui perfis que ele mesmo pode delegar, não altera
+     * o próprio perfil e o último super administrador ativo não pode ser rebaixado nem desativado.
+     */
+    private void validateProfileChange(User user) {
+        boolean isExisting = user.getId() != null;
+        com.xflprflx.neokioski.models.access.AccessProfile oldProfile = isExisting
+                ? repository.findProfileByUserId(user.getId()).orElse(null) : null;
+        com.xflprflx.neokioski.models.access.AccessProfile newProfile = user.getProfile();
+        boolean changed = !java.util.Objects.equals(profileId(oldProfile), profileId(newProfile));
+
+        if (changed) {
+            if (accessService == null) {
+                throw new org.springframework.security.access.AccessDeniedException("Controle de acesso indisponível para alterar o perfil.");
+            }
+            User actor = accessService.currentUser().orElse(null);
+            if (actor != null) {
+                if (isExisting && user.getId().equals(actor.getId())) {
+                    throw new AccessRuleException("Você não pode alterar o seu próprio perfil de acesso.");
+                }
+                if (!accessService.canAssignProfile(actor, newProfile)) {
+                    throw new AccessRuleException("Você não pode atribuir esse perfil: ele possui permissões que você não tem.");
+                }
+            }
+        }
+
+        boolean wasSuperAdmin = oldProfile != null && oldProfile.isSystemProfile();
+        boolean stillSuperAdmin = newProfile != null && newProfile.isSystemProfile() && user.isActive() && !user.isDeleted();
+        if (isExisting && wasSuperAdmin && !stillSuperAdmin) {
+            ensureAnotherSuperAdminExists(user.getId());
+        }
+    }
+
+    private void ensureNotLastSuperAdmin(User user) {
+        if (user == null || user.getId() == null) return;
+        boolean superAdmin = repository.findProfileByUserId(user.getId())
+                .map(com.xflprflx.neokioski.models.access.AccessProfile::isSystemProfile).orElse(false);
+        if (superAdmin) {
+            ensureAnotherSuperAdminExists(user.getId());
+        }
+    }
+
+    private void ensureAnotherSuperAdminExists(Long excludedId) {
+        if (repository.countActiveSuperAdminsExcluding(excludedId) == 0) {
+            throw new AccessRuleException("Este é o último super administrador ativo. Cadastre outro antes de rebaixar, desativar ou excluir este usuário.");
+        }
+    }
+
+    private static Long profileId(com.xflprflx.neokioski.models.access.AccessProfile profile) {
+        return profile == null ? null : profile.getId();
+    }
+
+    /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('USERS')")
     public void delete(User user) {
+        ensureNotLastSuperAdmin(user);
         repository.delete(user);
     }
 
@@ -123,11 +188,13 @@ public class UserService {
      * Realiza a anonimização do usuário (LGPD), removendo dados pessoais e vínculos,
      * mas mantendo o registro físico para integridade das tabelas fato.
      */
+    @PreAuthorize("@accessService.canWrite('USERS')")
     public void anonymizeUser(User user) {
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.
          */
         if (user == null || user.getId() == null) return;
+        ensureNotLastSuperAdmin(user);
         
         // 1. Remover o usuário de todos os grupos (tabela tb_users_groups)
         entityManager.createNativeQuery("DELETE FROM tb_users_groups WHERE user_id = :userId")
@@ -197,6 +264,7 @@ public class UserService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('USERS')")
     public String generateTemporaryPassword(Long userId) {
         String upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         String lower = "abcdefghijklmnopqrstuvwxyz";

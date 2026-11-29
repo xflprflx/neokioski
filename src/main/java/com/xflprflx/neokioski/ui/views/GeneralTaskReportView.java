@@ -1,5 +1,7 @@
 package com.xflprflx.neokioski.ui.views;
 
+import com.xflprflx.neokioski.security.RequiresAccess;
+import com.xflprflx.neokioski.models.enums.AccessResource;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 
 @PermitAll
+@RequiresAccess(AccessResource.GENERAL_REPORT)
 @PageTitle("Relatório Geral de Tarefas | NeoKioski")
 @Route(value = "relatorio-geral", layout = MainLayout.class)
 /**

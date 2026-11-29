@@ -1,5 +1,6 @@
 package com.xflprflx.neokioski.services;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.xflprflx.neokioski.models.template.*;
 import com.xflprflx.neokioski.repositories.*;
 import org.springframework.data.domain.Sort;
@@ -56,6 +57,7 @@ public class TaskTemplateService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('TEMPLATES')")
     public TaskTemplate saveTemplate(TaskTemplate template, 
                                      List<TemplateFieldRelation> fieldRelations, 
                                      List<TemplateStepRelation> stepRelations,
@@ -410,6 +412,7 @@ public class TaskTemplateService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('TEMPLATES')")
     public void deleteTemplate(Long id) {
         TaskTemplate template = taskTemplateRepository.findById(id).orElse(null);
         if (template != null) {
@@ -421,6 +424,7 @@ public class TaskTemplateService {
     }
 
     @Transactional
+    @PreAuthorize("@accessService.canWrite('TEMPLATES')")
     public void restoreTemplate(Long id) {
         TaskTemplate template = taskTemplateRepository.findById(id).orElse(null);
         if (template != null && template.isDeleted()) {

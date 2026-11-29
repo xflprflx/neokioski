@@ -1,5 +1,8 @@
 package com.xflprflx.neokioski.ui.views;
 
+import jakarta.annotation.security.PermitAll;
+import com.xflprflx.neokioski.security.RequiresAccess;
+import com.xflprflx.neokioski.models.enums.AccessResource;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.grid.Grid;
@@ -22,7 +25,8 @@ import com.xflprflx.neokioski.services.PresenceService;
 import com.xflprflx.neokioski.security.SecurityService;
 import jakarta.annotation.security.RolesAllowed;
 
-@RolesAllowed("ADMIN")
+@PermitAll
+@RequiresAccess(AccessResource.USERS)
 @Route(value = "usuarios", layout = MainLayout.class)
 @PageTitle("Usuários | NeoKioski")
 /**
@@ -36,10 +40,16 @@ public class UserListView extends VerticalLayout {
     UserService service;
     PresenceService presenceService;
     SecurityService securityService;
+    private final com.xflprflx.neokioski.services.AccessService accessService;
+    private final boolean canWrite;
     private PresenceService.PresenceEvent lastEvent;
     private java.util.function.Consumer<PresenceService.PresenceEvent> presenceListener;
 
-    public UserListView(UserService service, PresenceService presenceService, SecurityService securityService) {
+    public UserListView(UserService service, PresenceService presenceService, SecurityService securityService,
+                        com.xflprflx.neokioski.services.AccessService accessService) {
+        this.accessService = accessService;
+        this.canWrite = securityService.getAuthenticatedInternalUser()
+                .map(u -> accessService.canWrite(u, AccessResource.USERS)).orElse(false);
         this.service = service;
         this.presenceService = presenceService;
         this.securityService = securityService;
@@ -76,6 +86,9 @@ public class UserListView extends VerticalLayout {
      */
     private void configureForm() {
         form = new UserForm();
+        form.setWritable(canWrite);
+        form.setProfiles(securityService.getAuthenticatedInternalUser()
+                .map(accessService::assignableProfiles).orElse(java.util.List.of()));
         form.setWidth("25em");
         form.addSaveListener(this::saveUser);
         form.addDeleteListener(this::deleteUser);
@@ -88,7 +101,9 @@ public class UserListView extends VerticalLayout {
      * métodx ou construtor responsável por inicializar componentes visuais, vincular dados (binder) ou tratar eventos de UI.
      */
     private void saveUser(UserForm.SaveEvent event) {
-        service.save(event.getUser());
+        if (!runGuarded(() -> service.save(event.getUser()))) {
+            return;
+        }
         updateList();
         closeEditor();
     }
@@ -97,13 +112,29 @@ public class UserListView extends VerticalLayout {
      * métodx ou construtor responsável por inicializar componentes visuais, vincular dados (binder) ou tratar eventos de UI.
      */
     private void deleteUser(UserForm.DeleteEvent event) {
-        service.delete(event.getUser());
+        if (!runGuarded(() -> service.delete(event.getUser()))) {
+            return;
+        }
         updateList();
         closeEditor();
     }
 
+    /** Executa a ação exibindo a mensagem de regra violada (ex.: último super administrador) em vez de quebrar a tela. */
+    private boolean runGuarded(Runnable action) {
+        try {
+            action.run();
+            return true;
+        } catch (com.xflprflx.neokioski.services.AccessRuleException | org.springframework.security.access.AccessDeniedException ex) {
+            Notification.show(ex.getMessage(), 5000, Notification.Position.MIDDLE)
+                    .addThemeVariants(com.vaadin.flow.component.notification.NotificationVariant.LUMO_ERROR);
+            return false;
+        }
+    }
+
     private void anonymizeUser(UserForm.AnonymizeEvent event) {
-        service.anonymizeUser(event.getUser());
+        if (!runGuarded(() -> service.anonymizeUser(event.getUser()))) {
+            return;
+        }
         updateList();
         closeEditor();
     }
@@ -210,13 +241,26 @@ public class UserListView extends VerticalLayout {
 
         showDeleted.addValueChangeListener(e -> updateList());
         showDeleted.setVisible(securityService.getAuthenticatedInternalUser()
-                .map(u -> u.getRole() == com.xflprflx.neokioski.models.enums.Role.ADMIN)
+                .map(User::isSuperAdmin)
                 .orElse(false));
 
         Button addUserButton = new Button("Novo Usuário");
         addUserButton.addClickListener(click -> addUser());
+        addUserButton.setVisible(canWrite);
 
-        var toolbar = new HorizontalLayout(filterText, showDeleted, addUserButton);
+        Button permissionsButton = new Button("Permissões do selecionado", VaadinIcon.LOCK.create(), click -> {
+            User selected = grid.asSingleSelect().getValue();
+            if (selected == null || selected.getId() == null) {
+                Notification.show("Selecione um usuário na lista.", 3000, Notification.Position.MIDDLE);
+                return;
+            }
+            com.vaadin.flow.component.UI.getCurrent().navigate(AccessControlView.class,
+                    new com.vaadin.flow.router.QueryParameters(java.util.Map.of("usuario", java.util.List.of(String.valueOf(selected.getId())))));
+        });
+        permissionsButton.setVisible(securityService.getAuthenticatedInternalUser()
+                .map(u -> accessService.canRead(u, AccessResource.ACCESS_CONTROL)).orElse(false));
+
+        var toolbar = new HorizontalLayout(filterText, showDeleted, addUserButton, permissionsButton);
         toolbar.addClassName("toolbar");
         /*
          * Retorna o componente renderizado ou o valor da operação atual.

@@ -1,5 +1,6 @@
 package com.xflprflx.neokioski.services;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.xflprflx.neokioski.models.Group;
 import com.xflprflx.neokioski.models.User;
 import com.xflprflx.neokioski.repositories.GroupRepository;
@@ -88,6 +89,7 @@ public class GroupService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('GROUPS')")
     public Group save(Group group) {
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.
@@ -108,6 +110,7 @@ public class GroupService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('GROUPS')")
     public void delete(Group group) {
         repository.delete(group);
     }

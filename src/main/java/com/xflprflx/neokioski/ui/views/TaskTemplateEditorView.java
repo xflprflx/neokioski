@@ -1,5 +1,8 @@
 package com.xflprflx.neokioski.ui.views;
 
+import jakarta.annotation.security.PermitAll;
+import com.xflprflx.neokioski.security.RequiresAccess;
+import com.xflprflx.neokioski.models.enums.AccessResource;
 import com.vaadin.flow.component.Component;
 import com.xflprflx.neokioski.models.enums.TaskSlaUnit;
 import com.xflprflx.neokioski.models.template.*;
@@ -49,7 +52,8 @@ import jakarta.annotation.security.RolesAllowed;
 import java.util.*;
 import java.util.stream.Collectors;
 
-@RolesAllowed("ADMIN")
+@PermitAll
+@RequiresAccess(value = AccessResource.TEMPLATES, level = com.xflprflx.neokioski.models.enums.AccessLevel.WRITE)
 @Route(value = "task-template-editor", layout = MainLayout.class)
 @PageTitle("Editor de Template de Tarefa | NeoKioski")
 /**

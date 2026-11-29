@@ -1,5 +1,8 @@
 package com.xflprflx.neokioski.ui.views;
 
+import jakarta.annotation.security.PermitAll;
+import com.xflprflx.neokioski.security.RequiresAccess;
+import com.xflprflx.neokioski.models.enums.AccessResource;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.dialog.Dialog;
@@ -15,20 +18,23 @@ import com.xflprflx.neokioski.services.StoreReportConfigService;
 import com.xflprflx.neokioski.services.TaskService;
 import jakarta.annotation.security.RolesAllowed;
 
-@RolesAllowed("ADMIN")
+@PermitAll
+@RequiresAccess(AccessResource.STORE_REPORT_CONFIG)
 @Route(value = "modelos-relatorio", layout = MainLayout.class)
 @PageTitle("Modelos de Relatório | NeoKioski")
 /**
  * View que exibe as configurações de relatório das lojas cadastradas em formato de listagem (Grid).
  */
 public class StoreReportConfigListView extends VerticalLayout {
+    private final boolean canWrite;
     Grid<StoreReportConfig> grid = new Grid<>(StoreReportConfig.class);
     StoreReportConfigForm form;
     Dialog configDialog;
     StoreReportConfigService service;
     TaskService taskService;
 
-    public StoreReportConfigListView(StoreReportConfigService service, TaskService taskService) {
+    public StoreReportConfigListView(StoreReportConfigService service, TaskService taskService, com.xflprflx.neokioski.services.AccessService accessService) {
+        this.canWrite = accessService.canCurrent(AccessResource.STORE_REPORT_CONFIG, com.xflprflx.neokioski.models.enums.AccessLevel.WRITE);
         this.service = service;
         this.taskService = taskService;
         addClassName("store-report-config-list-view");
@@ -108,8 +114,11 @@ public class StoreReportConfigListView extends VerticalLayout {
         grid.setColumns("identifier", "revision", "title", "owner", "templateCode", "startDate", "endDate");
         grid.getColumns().forEach(col -> col.setAutoWidth(true));
 
-        grid.asSingleSelect().addValueChangeListener(event ->
-                editConfig(event.getValue()));
+        grid.asSingleSelect().addValueChangeListener(event -> {
+            if (canWrite) {
+                editConfig(event.getValue());
+            }
+        });
     }
 
     /**
@@ -117,6 +126,7 @@ public class StoreReportConfigListView extends VerticalLayout {
      */
     private HorizontalLayout getToolbar() {
         Button addConfigButton = new Button("Novo Modelo");
+        addConfigButton.setVisible(canWrite);
         addConfigButton.addClickListener(click -> addConfig());
 
         var toolbar = new HorizontalLayout(addConfigButton);

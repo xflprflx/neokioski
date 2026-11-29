@@ -1,5 +1,7 @@
 package com.xflprflx.neokioski.ui.views;
-// v2 - forced refresh for i18n
+
+import com.xflprflx.neokioski.security.RequiresAccess;
+import com.xflprflx.neokioski.models.enums.AccessResource;// v2 - forced refresh for i18n
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -45,6 +47,7 @@ import java.util.stream.Stream;
 @Route(value = "", layout = MainLayout.class)
 @PageTitle("Início | NeoKioski")
 @PermitAll
+@RequiresAccess(AccessResource.HOME)
 @JavaScript("https://cdn.jsdelivr.net/npm/apexcharts")
 /**
  * View da tela inicial (Dashboard) que apresenta os principais gráficos, métricas pendentes e alertas para o usuário logado.

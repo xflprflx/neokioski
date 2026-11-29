@@ -1,5 +1,6 @@
 package com.xflprflx.neokioski.services;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.xflprflx.neokioski.models.StoreReportConfig;
 import com.xflprflx.neokioski.repositories.StoreReportConfigRepository;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,7 @@ public class StoreReportConfigService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('STORE_REPORT_CONFIG')")
     public void save(StoreReportConfig config) {
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.
@@ -77,6 +79,7 @@ public class StoreReportConfigService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('STORE_REPORT_CONFIG')")
     public void delete(StoreReportConfig config) {
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.

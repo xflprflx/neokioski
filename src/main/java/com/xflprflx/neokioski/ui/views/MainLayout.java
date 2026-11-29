@@ -1,5 +1,6 @@
 package com.xflprflx.neokioski.ui.views;
 
+import com.xflprflx.neokioski.models.enums.AccessResource;
 import com.vaadin.flow.component.applayout.AppLayout;
 import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.flow.component.button.Button;
@@ -46,6 +47,7 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
     private final UserService userService;
     private final ChatService chatService;
     private final PresenceService presenceService;
+    private final com.xflprflx.neokioski.services.AccessService accessService;
     private final VerticalLayout drawerContainer = new VerticalLayout();
     private User currentUser;
     private List<String> availableSounds = new ArrayList<>();
@@ -54,7 +56,9 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
 
     public MainLayout(AuthenticationContext authContext, GroupService groupService,
                       SecurityService securityService, TaskService taskService, UserService userService, 
-                      SoundService soundService, ChatService chatService, PresenceService presenceService) {
+                      SoundService soundService, ChatService chatService, PresenceService presenceService,
+                      com.xflprflx.neokioski.services.AccessService accessService) {
+        this.accessService = accessService;
         this.authContext = authContext;
         this.groupService = groupService;
         this.securityService = securityService;
@@ -143,41 +147,67 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
         drawerContainer.removeAll();
         SideNav nav = new SideNav();
 
-        SideNavItem homeItem = new SideNavItem("Início", HomeView.class);
-        homeItem.setPrefixComponent(VaadinIcon.DASHBOARD.create());
-        nav.addItem(homeItem);
+        if (canRead(AccessResource.HOME)) {
+            SideNavItem homeItem = new SideNavItem("Início", HomeView.class);
+            homeItem.setPrefixComponent(VaadinIcon.DASHBOARD.create());
+            nav.addItem(homeItem);
+        }
 
-        SideNavItem chatsItem = new SideNavItem("Chats", (String) null, VaadinIcon.CHAT.create());
-        chatsItem.getElement().addEventListener("click", e -> showChatNav(null));
-        nav.addItem(chatsItem);
+        if (canRead(AccessResource.CHAT)) {
+            SideNavItem chatsItem = new SideNavItem("Chats", (String) null, VaadinIcon.CHAT.create());
+            chatsItem.getElement().addEventListener("click", e -> showChatNav(null));
+            nav.addItem(chatsItem);
+        }
 
-        SideNavItem storeReportItem = new SideNavItem("Relatório Loja", StoreReportView.class);
-        storeReportItem.setPrefixComponent(VaadinIcon.CHART.create());
-        nav.addItem(storeReportItem);
+        if (canRead(AccessResource.STORE_REPORT)) {
+            SideNavItem storeReportItem = new SideNavItem("Relatório Loja", StoreReportView.class);
+            storeReportItem.setPrefixComponent(VaadinIcon.CHART.create());
+            nav.addItem(storeReportItem);
+        }
 
-        SideNavItem generalReportItem = new SideNavItem("Relatório Geral", GeneralTaskReportView.class);
-        generalReportItem.setPrefixComponent(VaadinIcon.LIST_OL.create());
-        nav.addItem(generalReportItem);
+        if (canRead(AccessResource.GENERAL_REPORT)) {
+            SideNavItem generalReportItem = new SideNavItem("Relatório Geral", GeneralTaskReportView.class);
+            generalReportItem.setPrefixComponent(VaadinIcon.LIST_OL.create());
+            nav.addItem(generalReportItem);
+        }
 
-        if (authContext.hasAnyRole("ADMIN")) {
+        if (canRead(AccessResource.GROUPS)) {
             SideNavItem groupsItem = new SideNavItem("Grupos", GroupListView.class);
             groupsItem.setPrefixComponent(VaadinIcon.USERS.create());
             nav.addItem(groupsItem);
+        }
 
+        if (canRead(AccessResource.USERS)) {
             SideNavItem usersItem = new SideNavItem("Usuários", UserListView.class);
             usersItem.setPrefixComponent(VaadinIcon.USER_CARD.create());
             nav.addItem(usersItem);
+        }
 
+        if (canRead(AccessResource.ACCESS_CONTROL)) {
+            SideNavItem accessItem = new SideNavItem("Controle de Acesso", AccessControlView.class);
+            accessItem.setPrefixComponent(VaadinIcon.LOCK.create());
+            nav.addItem(accessItem);
+        }
+
+        if (canRead(AccessResource.TEMPLATES)) {
             SideNavItem templatesItem = new SideNavItem("Templates", TaskTemplateListView.class);
             templatesItem.setPrefixComponent(VaadinIcon.FILE_TEXT.create());
             nav.addItem(templatesItem);
+        }
 
+        if (canRead(AccessResource.STORE_REPORT_CONFIG)) {
             SideNavItem configItem = new SideNavItem("Modelos de Relatório", StoreReportConfigListView.class);
             configItem.setPrefixComponent(VaadinIcon.EDIT.create());
             nav.addItem(configItem);
         }
 
         drawerContainer.add(nav);
+    }
+
+    private boolean canRead(AccessResource resource) {
+        return securityService.getAuthenticatedInternalUser()
+                .map(u -> accessService.canRead(u, resource))
+                .orElse(false);
     }
 
     /**
@@ -506,7 +536,7 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
             /*
              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
              */
-            if (u.getRole() == com.xflprflx.neokioski.models.enums.Role.ADMIN && (groups == null || groups.isEmpty())) {
+            if (u.isSuperAdmin() && (groups == null || groups.isEmpty())) {
                 System.out.println("[DEBUG-SOUND] Admin sem grupos explícitos. Registrando fallback global.");
                 groups = groupService.findAll();
             }

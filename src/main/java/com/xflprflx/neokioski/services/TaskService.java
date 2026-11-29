@@ -1,5 +1,6 @@
 package com.xflprflx.neokioski.services;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.xflprflx.neokioski.models.*;
 import com.xflprflx.neokioski.models.template.*;
 import com.xflprflx.neokioski.repositories.*;
@@ -74,6 +75,7 @@ public class TaskService {
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
     @Transactional
+    @PreAuthorize("@accessService.canWrite('TASKS')")
     public Task createTask(TaskTemplate template,
                            Map<TaskFieldDefinition, String> fieldValues,
                            User creator,
@@ -127,6 +129,7 @@ public class TaskService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    @PreAuthorize("@accessService.canWrite('TASKS')")
     public Task executeStep(Long taskId, TaskStepDefinition step, User user, String response) {
         Task task = taskRepository.findByIdForExecution(taskId).orElseThrow(() -> new RuntimeException("Task não encontrada: " + taskId));
 
@@ -365,7 +368,7 @@ public class TaskService {
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.
          */
-        if (user.getRole() == com.xflprflx.neokioski.models.enums.Role.ADMIN) {
+        if (user.isSuperAdmin()) {
             results = taskRepository.countTasksByGroup();
         } else {
             List<Group> userGroups = groupService.findActiveGroupsByUser(user);
@@ -390,7 +393,7 @@ public class TaskService {
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.
          */
-        if (user.getRole() == com.xflprflx.neokioski.models.enums.Role.ADMIN) {
+        if (user.isSuperAdmin()) {
             results = taskRepository.countTasksByDay(start);
         } else {
             List<Group> userGroups = groupService.findActiveGroupsByUser(user);
@@ -647,7 +650,7 @@ public class TaskService {
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.
          */
-        if (user.getRole() == com.xflprflx.neokioski.models.enums.Role.ADMIN) return true;
+        if (user.isSuperAdmin()) return true;
 
         TaskTemplate template = task.getTaskTemplate();
         /*

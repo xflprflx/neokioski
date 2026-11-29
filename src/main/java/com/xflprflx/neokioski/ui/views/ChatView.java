@@ -1,5 +1,7 @@
 package com.xflprflx.neokioski.ui.views;
-// v2 - forced refresh
+
+import com.xflprflx.neokioski.security.RequiresAccess;
+import com.xflprflx.neokioski.models.enums.AccessResource;// v2 - forced refresh
 
 import com.vaadin.flow.component.avatar.Avatar;
 import com.vaadin.flow.component.button.Button;
@@ -40,6 +42,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 @PermitAll
+@RequiresAccess(AccessResource.CHAT)
 @Route(value = "chat", layout = MainLayout.class)
 @PageTitle("Chat | NeoKioski")
 public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
@@ -60,6 +63,7 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
     private final VerticalLayout messageContainer = new VerticalLayout();
     private final Scroller scroller = new Scroller(messageContainer);
     private final MessageInput messageInput = new MessageInput();
+    private final com.xflprflx.neokioski.services.AccessService accessService;
     private final HorizontalLayout onlineUsersAvatars = new HorizontalLayout();
     private final H2 groupName = new H2();
     private final HorizontalLayout replyBar = new HorizontalLayout();
@@ -117,7 +121,8 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
 
     private final Map<Long, HorizontalLayout> taskCardWrappersInSideList = new HashMap<>();
 
-    public ChatView(ChatService chatService, GroupService groupService, SecurityService securityService, UserService userService, TaskTemplateService taskTemplateService, TaskService taskService, PresenceService presenceService, TaskSlaService taskSlaService) {
+    public ChatView(ChatService chatService, GroupService groupService, SecurityService securityService, UserService userService, TaskTemplateService taskTemplateService, TaskService taskService, PresenceService presenceService, TaskSlaService taskSlaService, com.xflprflx.neokioski.services.AccessService accessService) {
+        this.accessService = accessService;
         this.chatService = chatService;
         this.groupService = groupService;
         this.securityService = securityService;
@@ -638,7 +643,7 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
         templateBar.removeAll();
         this.groupTemplates = taskTemplateService.getTemplatesByGroupId(group.getId());
         
-        if (groupTemplates.isEmpty()) {
+        if (groupTemplates.isEmpty() || currentUser == null || !accessService.canWrite(currentUser, AccessResource.TASKS)) {
             templateScroller.setVisible(false);
             return;
         }
@@ -1111,6 +1116,8 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
         } else {
             this.currentUser = null;
         }
+        // Sem permissão de escrita no chat, o campo de envio não é exibido (o serviço também bloqueia).
+        messageInput.setVisible(currentUser != null && accessService.canWrite(currentUser, AccessResource.CHAT));
 
         /*
          * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
@@ -1254,7 +1261,8 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
     private HorizontalLayout createMessageLayout(ChatMessage msg) {
         boolean isSystemMessage = msg.getUser() == null;
         boolean isMine = !isSystemMessage && currentUser != null && msg.getUser().getId().equals(currentUser.getId());
-        boolean isAdmin = currentUser != null && currentUser.getRole() == Role.ADMIN;
+        boolean canModerateRead = currentUser != null && accessService.canRead(currentUser, AccessResource.CHAT_MODERATION);
+        boolean canModerateWrite = currentUser != null && accessService.canWrite(currentUser, AccessResource.CHAT_MODERATION);
 
         /*
          * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
@@ -1337,7 +1345,7 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
         /*
          * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
          */
-        if (msg.isDeleted() && !isAdmin) {
+        if (msg.isDeleted() && !canModerateRead) {
             Span deletedText = new Span("Esta mensagem foi apagada.");
             deletedText.getStyle().set("font-style", "italic");
             deletedText.getStyle().set("color", "var(--lumo-secondary-text-color)");
@@ -1582,13 +1590,13 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
         deleteBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
         deleteBtn.getStyle().set("opacity", "0.5");
         deleteBtn.getStyle().set("color", "var(--lumo-error-text-color)");
-        deleteBtn.setVisible((isMine || isAdmin) && !msg.isDeleted());
+        deleteBtn.setVisible((isMine || canModerateWrite) && !msg.isDeleted());
 
-        // Botão de Histórico (Só para ADMIN)
+        // Botão de Histórico (moderação)
         Button historyBtn = new Button(VaadinIcon.TIMER.create(), e -> openHistoryDialog(msg));
         historyBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY_INLINE, ButtonVariant.LUMO_SMALL);
         historyBtn.getStyle().set("opacity", "0.5");
-        historyBtn.setVisible(isAdmin && (!msg.getEdits().isEmpty() || msg.isDeleted()));
+        historyBtn.setVisible(canModerateRead && (!msg.getEdits().isEmpty() || msg.isDeleted()));
 
         HorizontalLayout footer = new HorizontalLayout();
         footer.setSpacing(true);

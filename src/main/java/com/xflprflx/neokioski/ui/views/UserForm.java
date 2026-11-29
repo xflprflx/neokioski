@@ -25,7 +25,8 @@ public class UserForm extends FormLayout {
     TextField name = new TextField("Nome");
     TextField username = new TextField("Username");
     PasswordField password = new PasswordField("Senha");
-    ComboBox<Role> role = new ComboBox<>("Papel");
+    ComboBox<Role> role = new ComboBox<>("Função operacional");
+    ComboBox<com.xflprflx.neokioski.models.access.AccessProfile> profile = new ComboBox<>("Perfil de acesso");
     Checkbox isActive = new Checkbox("Ativo");
     Checkbox notifyStoreOrder = new Checkbox("Notificar pedido loja?");
     Checkbox notifyChatSounds = new Checkbox("Habilitar sons de chat?");
@@ -45,6 +46,7 @@ public class UserForm extends FormLayout {
         binder.forField(name).asRequired().bind(User::getName, User::setName);
         binder.forField(username).asRequired().bind(User::getUsername, User::setUsername);
         binder.forField(role).asRequired().bind(User::getRole, User::setRole);
+        binder.forField(profile).asRequired("Selecione o perfil de acesso").bind(User::getProfile, User::setProfile);
         binder.forField(isActive).bind(User::isActive, User::setActive);
         binder.forField(notifyStoreOrder).bind(User::isNotifyStoreOrder, User::setNotifyStoreOrder);
         binder.forField(notifyChatSounds).bind(User::isNotifyChatSounds, User::setNotifyChatSounds);
@@ -97,11 +99,14 @@ public class UserForm extends FormLayout {
 
         role.setItems(Role.values());
         role.setItemLabelGenerator(Role::getDescription);
+        role.setHelperText("Define quem é responsável por etapas e recebe alertas. Não concede acesso.");
+        profile.setItemLabelGenerator(com.xflprflx.neokioski.models.access.AccessProfile::getName);
+        profile.setHelperText("Define o que o usuário pode acessar.");
 
         /*
          * Adiciona o(s) componente(s) visual(is) ao layout atual do Vaadin.
          */
-        add(name, username, password, role, isActive, notifyStoreOrder, notifyChatSounds, createButtonsLayout());
+        add(name, username, password, profile, role, isActive, notifyStoreOrder, notifyChatSounds, createButtonsLayout());
     }
 
     /**
@@ -148,7 +153,29 @@ public class UserForm extends FormLayout {
     /**
      * métodx ou construtor responsável por inicializar componentes visuais, vincular dados (binder) ou tratar eventos de UI.
      */
+    /** Define os perfis selecionáveis (o perfil atual do usuário editado é sempre mantido na lista). */
+    public void setProfiles(java.util.List<com.xflprflx.neokioski.models.access.AccessProfile> profiles) {
+        this.availableProfiles = new java.util.ArrayList<>(profiles);
+        profile.setItems(this.availableProfiles);
+    }
+
+    private java.util.List<com.xflprflx.neokioski.models.access.AccessProfile> availableProfiles = new java.util.ArrayList<>();
+
+    /** Habilita/desabilita a edição conforme a permissão de escrita em Usuários. */
+    public void setWritable(boolean writable) {
+        this.writable = writable;
+    }
+
+    private boolean writable = true;
+
     public void setUser(User user) {
+        if (user != null && user.getProfile() != null && !availableProfiles.contains(user.getProfile())) {
+            java.util.List<com.xflprflx.neokioski.models.access.AccessProfile> items = new java.util.ArrayList<>(availableProfiles);
+            items.add(user.getProfile());
+            profile.setItems(items);
+        } else {
+            profile.setItems(availableProfiles);
+        }
         /*
          * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
          */
@@ -176,6 +203,16 @@ public class UserForm extends FormLayout {
             delete.setVisible(false);
             restore.setVisible(false);
             anonymize.setVisible(false);
+        }
+        if (!writable) {
+            binder.setReadOnly(true);
+            save.setVisible(false);
+            delete.setVisible(false);
+            restore.setVisible(false);
+            anonymize.setVisible(false);
+            resetPassword.setVisible(false);
+        } else {
+            binder.setReadOnly(false);
         }
     }
 

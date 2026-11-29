@@ -1,5 +1,6 @@
 package com.xflprflx.neokioski.models;
 
+import com.xflprflx.neokioski.models.access.AccessProfile;
 import com.xflprflx.neokioski.models.enums.Role;
 import jakarta.persistence.*;
 
@@ -40,6 +41,11 @@ public class User {
     private boolean isActive;
     @Enumerated(EnumType.STRING)
     private Role role;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "profile_id")
+    private AccessProfile profile;
+
     private boolean notifyStoreOrder;
     private boolean notifyChatSounds = true;
     private LocalDateTime lastSeen;
@@ -105,6 +111,25 @@ public class User {
 
     public void setActive(boolean active) {
         isActive = active;
+    }
+
+    public AccessProfile getProfile() {
+        return profile;
+    }
+
+    public void setProfile(AccessProfile profile) {
+        this.profile = profile;
+    }
+
+    /**
+     * Super administrador: possui o perfil de sistema (todas as permissões). Enquanto o usuário não
+     * tiver perfil associado (dados legados), cai para a função operacional ADMIN.
+     */
+    public boolean isSuperAdmin() {
+        if (profile != null) {
+            return profile.isSystemProfile();
+        }
+        return role == Role.ADMIN;
     }
 
     public Role getRole() {

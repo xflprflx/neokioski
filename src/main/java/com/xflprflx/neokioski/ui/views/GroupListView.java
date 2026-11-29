@@ -1,5 +1,8 @@
 package com.xflprflx.neokioski.ui.views;
 
+import jakarta.annotation.security.PermitAll;
+import com.xflprflx.neokioski.security.RequiresAccess;
+import com.xflprflx.neokioski.models.enums.AccessResource;
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.UI;
 import com.vaadin.flow.component.button.Button;
@@ -16,7 +19,8 @@ import com.xflprflx.neokioski.services.GroupService;
 import com.xflprflx.neokioski.services.UserService;
 import jakarta.annotation.security.RolesAllowed;
 
-@RolesAllowed("ADMIN")
+@PermitAll
+@RequiresAccess(AccessResource.GROUPS)
 @Route(value = "grupos", layout = MainLayout.class)
 @PageTitle("Grupos | NeoKioski")
 /**
@@ -28,8 +32,10 @@ public class GroupListView extends VerticalLayout {
     GroupForm form;
     GroupService service;
     UserService userService;
+    private final boolean canWrite;
 
-    public GroupListView(GroupService service, UserService userService) {
+    public GroupListView(GroupService service, UserService userService, com.xflprflx.neokioski.services.AccessService accessService) {
+        this.canWrite = accessService.canCurrent(AccessResource.GROUPS, com.xflprflx.neokioski.models.enums.AccessLevel.WRITE);
         this.service = service;
         this.userService = userService;
         addClassName("group-list-view");
@@ -110,8 +116,11 @@ public class GroupListView extends VerticalLayout {
         }).setHeader("Chat");
         grid.getColumns().forEach(col -> col.setAutoWidth(true));
 
-        grid.asSingleSelect().addValueChangeListener(event ->
-                editGroup(event.getValue()));
+        grid.asSingleSelect().addValueChangeListener(event -> {
+            if (canWrite) {
+                editGroup(event.getValue());
+            }
+        });
     }
 
     /**
@@ -125,6 +134,7 @@ public class GroupListView extends VerticalLayout {
 
         Button addGroupButton = new Button("Novo Grupo");
         addGroupButton.addClickListener(click -> addGroup());
+        addGroupButton.setVisible(canWrite);
 
         var toolbar = new HorizontalLayout(filterText, addGroupButton);
         toolbar.addClassName("toolbar");

@@ -1,5 +1,7 @@
 package com.xflprflx.neokioski.ui.views;
 
+import com.xflprflx.neokioski.security.RequiresAccess;
+import com.xflprflx.neokioski.models.enums.AccessResource;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.datepicker.DatePicker;
 import com.vaadin.flow.component.grid.Grid;
@@ -32,6 +34,7 @@ import java.util.Locale;
  * View dedicada à exibição dos relatórios de uma unidade/loja específica com opções de exportação (PDF/Excel).
  */
 @PermitAll
+@RequiresAccess(AccessResource.STORE_REPORT)
 @Route(value = "relatorio-loja", layout = MainLayout.class)
 @PageTitle("Relatório de Loja | NeoKioski")
 public class StoreReportView extends VerticalLayout {

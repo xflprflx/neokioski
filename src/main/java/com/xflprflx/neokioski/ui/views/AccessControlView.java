@@ -217,20 +217,13 @@ public class AccessControlView extends VerticalLayout implements BeforeEnterObse
         profileDescription.setValue(profile.getDescription() == null ? "" : profile.getDescription());
         profileMatrix.setInherited(java.util.Set.of());
         profileMatrix.setValue(isSystem ? AccessService.allPermissions() : profile.getPermissions());
-        profileMatrix.setAllowed(accessService.isSuperAdmin(currentUser()) ? null : delegablePlusOwn(profile));
+        profileMatrix.setAllowed(null); // quem administra o acesso pode marcar qualquer permissão
         boolean editable = canWrite && !isSystem;
         profileMatrix.setReadOnly(!editable);
         profileName.setReadOnly(!editable);
         profileDescription.setReadOnly(!editable);
         saveProfile.setVisible(editable);
         deleteProfile.setVisible(editable && profile.getId() != null);
-    }
-
-    /** Quem não é super admin só marca o que já possui; o que o perfil já tinha continua editável (para remover). */
-    private Set<Permission> delegablePlusOwn(AccessProfile profile) {
-        Set<Permission> allowed = new java.util.HashSet<>(adminService.delegablePermissions());
-        allowed.addAll(profile.getPermissions());
-        return allowed;
     }
 
     private void onSaveProfile() {
@@ -342,7 +335,7 @@ public class AccessControlView extends VerticalLayout implements BeforeEnterObse
         if (!superAdmin) {
             grantMatrix.setInherited(accessService.profilePermissions(user));
             grantMatrix.setValue(java.util.Set.of());
-            grantMatrix.setAllowed(accessService.isSuperAdmin(currentUser()) ? null : adminService.delegablePermissions());
+            grantMatrix.setAllowed(null);
             grantMatrix.setReadOnly(!canWrite || self);
             if (self && canWrite) {
                 Span warn = new Span("Você não pode conceder permissões a si mesmo.");

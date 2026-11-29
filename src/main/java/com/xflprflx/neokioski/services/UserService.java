@@ -144,7 +144,7 @@ public class UserService {
                     throw new AccessRuleException("Você não pode alterar o seu próprio perfil de acesso.");
                 }
                 if (!accessService.canAssignProfile(actor, newProfile)) {
-                    throw new AccessRuleException("Você não pode atribuir esse perfil: ele possui permissões que você não tem.");
+                    throw new AccessRuleException("Você não tem permissão para atribuir esse perfil. É necessário acesso de escrita ao Controle de Acesso (o perfil de sistema só é atribuído por um super administrador).");
                 }
             }
         }

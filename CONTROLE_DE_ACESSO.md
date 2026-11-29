@@ -23,14 +23,17 @@ Tela: **Controle de Acesso** (`/controle-acesso`), com três abas.
 - **Servidor**: métodos que alteram dados têm `@PreAuthorize("@accessService.canWrite('RECURSO')")`. Esconder botão não é segurança; o serviço também barra.
 - `AccessCoverageTest` falha se uma view nova ficar sem `@RequiresAccess` ou se um `@PreAuthorize` apontar para recurso inexistente.
 
-## Regras anti-escalada
+## Regras de administração
 
-- Só se concede/acrescenta o que o próprio ator possui **no perfil** (concessão temporária não se repassa).
-- Ninguém concede a si mesmo nem altera o próprio perfil.
-- Acesso ao próprio Controle de Acesso só é concedido por super administrador.
-- Prazo obrigatório, no futuro e limitado por `neokioski.access.max-grant-days` (padrão 90); motivo obrigatório (mín. 5 caracteres).
+Quem tem **escrita em Controle de Acesso** administra o acesso de todos: concede e revoga **qualquer** permissão, cria/edita/exclui perfis e atribui perfis a usuários, **mesmo para permissões que ele próprio não possui**. Os limites são de segurança operacional:
+
+- Ninguém concede permissão a si mesmo nem altera o próprio perfil.
+- O perfil **Administrador** (sistema) é imutável e indelével; só um super administrador o atribui ou retira de alguém.
+- Não se remove do próprio perfil a permissão de administrar o Controle de Acesso (evita trancar-se para fora).
+- Concessão temporária exige prazo no futuro, limitado por `neokioski.access.max-grant-days` (padrão 90), e motivo (mín. 5 caracteres).
 - O último super administrador ativo não pode ser rebaixado, desativado, excluído nem anonimizado.
 - Perfil em uso não pode ser excluído.
+- Atribuir perfil a um usuário exige, além de escrita em Usuários, escrita em Controle de Acesso.
 
 ## Adicionar um recurso novo
 

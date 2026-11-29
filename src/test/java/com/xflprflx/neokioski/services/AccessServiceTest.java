@@ -169,7 +169,7 @@ class AccessServiceTest {
     }
 
     @Test
-    @DisplayName("Atribuição de perfil: só o que o ator possui; perfil de sistema só por super admin")
+    @DisplayName("Atribuição de perfil: exige escrita em Controle de Acesso; perfil de sistema só por super admin")
     void assignProfileRules() {
         AccessProfile operator = profile(30L, "Operador", false,
                 Permission.of(AccessResource.USERS, AccessLevel.WRITE), Permission.of(AccessResource.CHAT, AccessLevel.READ));
@@ -177,9 +177,16 @@ class AccessServiceTest {
         AccessProfile big = profile(32L, "Grande", false, Permission.of(AccessResource.TEMPLATES, AccessLevel.WRITE));
         AccessProfile system = profile(33L, "Administrador", true);
 
-        User manager = user(11L, operator);
+        // Quem só administra usuários (sem Controle de Acesso) não atribui perfil algum.
+        User userAdmin = user(11L, operator);
+        assertFalse(service.canAssignProfile(userAdmin, small));
+
+        // Quem administra o acesso atribui qualquer perfil, mesmo com permissões que não possui; exceto o de sistema.
+        AccessProfile accessManager = profile(34L, "Gestor de acesso", false,
+                Permission.of(AccessResource.ACCESS_CONTROL, AccessLevel.WRITE));
+        User manager = user(14L, accessManager);
         assertTrue(service.canAssignProfile(manager, small));
-        assertFalse(service.canAssignProfile(manager, big), "tem permissão que o ator não possui");
+        assertTrue(service.canAssignProfile(manager, big), "não é limitado ao que o ator possui");
         assertFalse(service.canAssignProfile(manager, system), "perfil de sistema é exclusivo de super admin");
 
         User superAdmin = user(12L, system);
@@ -188,7 +195,7 @@ class AccessServiceTest {
     }
 
     @Test
-    @DisplayName("Delegável = só o que vem do perfil (concessão temporária não se repassa)")
+    @DisplayName("profilePermissions traz só o que vem do perfil (sem concessões temporárias)")
     void temporaryGrantsAreNotDelegable() {
         User u = user(13L, profile(13L, "P", false, Permission.of(AccessResource.CHAT, AccessLevel.READ)));
         Instant now = clock.instant();

@@ -130,16 +130,15 @@ public class AccessService {
     // ------------------------------------------------------------------ atribuição de perfis
 
     /**
-     * Um ator só atribui perfis cujas permissões ele próprio possui de forma permanente; o perfil de sistema
-     * (super administrador) só pode ser atribuído por outro super administrador.
+     * Quem administra o acesso ({@code ACCESS_CONTROL:WRITE}) atribui ou retira qualquer perfil, mesmo com
+     * permissões que ele próprio não possui. A exceção é o perfil de sistema (super administrador), que
+     * só outro super administrador atribui ou retira.
      */
     public boolean canAssignProfile(User actor, AccessProfile target) {
         if (actor == null || target == null) return false;
         if (isSuperAdmin(actor)) return true;
-        AccessProfile fresh = target.getId() == null ? target
-                : profileRepository.findById(target.getId()).orElse(target);
-        if (fresh.isSystemProfile()) return false;
-        return profilePermissions(actor).containsAll(withImpliedRead(fresh.getPermissions()));
+        if (target.isSystemProfile()) return false;
+        return can(actor, AccessResource.ACCESS_CONTROL, AccessLevel.WRITE);
     }
 
     /** Todos os perfis, em ordem alfabética (para combos de responsável/alerta; não expõe permissões na UI). */

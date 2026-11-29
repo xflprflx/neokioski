@@ -342,16 +342,19 @@ class AccessControlIT {
         assertThrows(AccessRuleException.class, () -> adminService.grant(admin,
                 Set.of(Permission.of(AccessResource.GROUPS, AccessLevel.READ)), Instant.now().plusSeconds(3600), "motivo válido"));
 
-        // Um gestor com USERS+ACCESS_CONTROL de escrita, mas sem TEMPLATES, não consegue conceder TEMPLATES.
+        // Um gestor com USERS+ACCESS_CONTROL de escrita (sem TEMPLATES) concede TEMPLATES a outro usuário:
+        // quem administra o acesso não fica limitado ao que ele mesmo possui.
         adminService.saveProfile(null, "Gestor de acesso", "teste", Set.of(
                 Permission.of(AccessResource.ACCESS_CONTROL, AccessLevel.WRITE), Permission.of(AccessResource.USERS, AccessLevel.WRITE)));
         User manager = createUser("gestor_it", "Gestor de acesso");
 
         loginAs(manager);
-        assertThrows(AccessRuleException.class, () -> adminService.grant(substitute,
-                Set.of(Permission.of(AccessResource.TEMPLATES, AccessLevel.WRITE)), Instant.now().plusSeconds(3600), "motivo válido"));
         assertDoesNotThrow(() -> adminService.grant(substitute,
-                Set.of(Permission.of(AccessResource.USERS, AccessLevel.READ)), Instant.now().plusSeconds(3600), "motivo válido"));
+                Set.of(Permission.of(AccessResource.TEMPLATES, AccessLevel.WRITE)), Instant.now().plusSeconds(3600), "motivo válido"));
+        assertTrue(accessService.canWrite(substitute, AccessResource.TEMPLATES), "e a permissão passa a valer");
+        // Mas não concede a si mesmo.
+        assertThrows(AccessRuleException.class, () -> adminService.grant(manager,
+                Set.of(Permission.of(AccessResource.TEMPLATES, AccessLevel.READ)), Instant.now().plusSeconds(3600), "motivo válido"));
     }
 
     // ------------------------------------------------------------------ perfil / último admin
@@ -401,5 +404,26 @@ class AccessControlIT {
         User self = userRepository.findById(manager.getId()).orElseThrow();
         self.setProfile(profileRepository.findByNameIgnoreCase("Logística").orElseThrow());
         assertThrows(AccessRuleException.class, () -> userService.save(self), "não altera o próprio perfil");
+    }
+
+    @Test
+    @DisplayName("Quem administra o acesso atribui perfil maior que o seu a outro usuário, mas não o de sistema")
+    void accessManagerCanAssignAnyNonSystemProfile() {
+        loginAs(admin);
+        adminService.saveProfile(null, "Gestor de acesso 2", "teste", Set.of(
+                Permission.of(AccessResource.ACCESS_CONTROL, AccessLevel.WRITE), Permission.of(AccessResource.USERS, AccessLevel.WRITE)));
+        AccessProfile bigger = adminService.saveProfile(null, "Com templates", "teste",
+                Set.of(Permission.of(AccessResource.TEMPLATES, AccessLevel.WRITE)));
+        User manager = createUser("gestor4_it", "Gestor de acesso 2");
+
+        loginAs(manager);
+        User target = userRepository.findById(substitute.getId()).orElseThrow();
+        target.setProfile(bigger);
+        assertDoesNotThrow(() -> userService.save(target), "perfil com permissões que o gestor não possui");
+        assertEquals("Com templates", profileOf("substituto_it"));
+
+        User other = userRepository.findById(logistics.getId()).orElseThrow();
+        other.setProfile(profileRepository.findByNameIgnoreCase("Administrador").orElseThrow());
+        assertThrows(AccessRuleException.class, () -> userService.save(other), "perfil de sistema segue protegido");
     }
 }

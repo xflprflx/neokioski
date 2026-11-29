@@ -111,12 +111,13 @@ class AccessAdminServiceTest {
     }
 
     @Test
-    @DisplayName("Não concede o que não possui no próprio perfil")
-    void cannotGrantWhatActorDoesNotHold() {
-        AccessRuleException ex = assertThrows(AccessRuleException.class, () -> service.grant(target,
-                perms(Permission.of(AccessResource.TEMPLATES, AccessLevel.WRITE)), NOW.plusSeconds(3600), "motivo válido"));
-        assertTrue(ex.getMessage().contains("Templates"));
-        verify(grantRepository, never()).save(any());
+    @DisplayName("Quem administra o acesso concede inclusive o que não possui (ex.: Templates)")
+    void canGrantPermissionsTheActorDoesNotHold() {
+        // OPERATOR_PERMS não inclui TEMPLATES, e mesmo assim a concessão é permitida.
+        List<AccessGrant> created = service.grant(target,
+                perms(Permission.of(AccessResource.TEMPLATES, AccessLevel.WRITE)), NOW.plusSeconds(3600), "motivo válido");
+        assertEquals(2, created.size());
+        verify(accessService).invalidate(2L);
     }
 
     @Test
@@ -135,14 +136,26 @@ class AccessAdminServiceTest {
     }
 
     @Test
-    @DisplayName("Só super admin concede acesso ao próprio Controle de Acesso")
-    void accessControlGrantRestrictedToSuperAdmin() {
-        Set<Permission> p = perms(Permission.of(AccessResource.ACCESS_CONTROL, AccessLevel.READ));
-        assertThrows(AccessRuleException.class, () -> service.grant(target, p, NOW.plusSeconds(3600), "motivo válido"));
-
-        when(accessService.isSuperAdmin(actor)).thenReturn(true);
-        when(accessService.profilePermissions(actor)).thenReturn(AccessService.allPermissions());
+    @DisplayName("Quem administra o acesso pode conceder também o acesso ao Controle de Acesso")
+    void canGrantAccessControlToo() {
+        Set<Permission> p = perms(Permission.of(AccessResource.ACCESS_CONTROL, AccessLevel.WRITE));
         assertDoesNotThrow(() -> service.grant(target, p, NOW.plusSeconds(3600), "motivo válido"));
+    }
+
+    @Test
+    @DisplayName("Revoga qualquer concessão, inclusive de permissões que o ator não possui")
+    void canRevokeAnyGrant() {
+        AccessGrant g = new AccessGrant();
+        g.setUser(target);
+        g.setResource(AccessResource.TEMPLATES);
+        g.setLevel(AccessLevel.WRITE);
+        g.setValidFrom(NOW.minusSeconds(100));
+        g.setValidUntil(NOW.plusSeconds(1000));
+        when(grantRepository.findByBatchId("bx")).thenReturn(List.of(g));
+
+        service.revokeBatch("bx");
+
+        assertEquals(NOW, g.getRevokedAt());
     }
 
     @Test
@@ -211,12 +224,14 @@ class AccessAdminServiceTest {
     }
 
     @Test
-    @DisplayName("Não acrescenta a um perfil permissão que o ator não possui (escalada)")
-    void cannotAddPermissionActorLacks() {
-        when(profileRepository.findByNameIgnoreCase("Hack")).thenReturn(Optional.empty());
-        AccessRuleException ex = assertThrows(AccessRuleException.class, () -> service.saveProfile(null, "Hack", null,
-                perms(Permission.of(AccessResource.TEMPLATES, AccessLevel.WRITE))));
-        assertTrue(ex.getMessage().contains("só pode acrescentar"));
+    @DisplayName("Cria perfil com permissões que o ator não possui")
+    void canCreateProfileWithAnyPermission() {
+        when(profileRepository.findByNameIgnoreCase("Templates")).thenReturn(Optional.empty());
+
+        AccessProfile saved = service.saveProfile(null, "Templates", null,
+                perms(Permission.of(AccessResource.TEMPLATES, AccessLevel.WRITE)));
+
+        assertTrue(saved.getPermissions().contains(Permission.of(AccessResource.TEMPLATES, AccessLevel.WRITE)));
     }
 
     @Test

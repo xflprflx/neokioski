@@ -29,12 +29,14 @@ import java.util.stream.Collectors;
 
 /**
  * Casos de uso de administração do controle de acesso: perfis, concessões temporárias e auditoria.
- * Todas as operações de escrita exigem {@code ACCESS_CONTROL:WRITE} e aplicam as regras anti-escalada:
+ * Todas as operações de escrita exigem {@code ACCESS_CONTROL:WRITE}. Quem tem esse acesso pode conceder e
+ * revogar <b>qualquer</b> permissão, mesmo as que não possui — é essa a função de quem administra o acesso.
+ * Os limites são de segurança operacional, não de "só o que você tem":
  * <ul>
  *   <li>o perfil de sistema (super administrador) é imutável e indelével;</li>
- *   <li>só é possível acrescentar/conceder o que o próprio ator possui de forma permanente (perfil);</li>
- *   <li>ninguém concede a si mesmo, e concessões temporárias não podem ser re-delegadas;</li>
- *   <li>concessões exigem motivo, prazo no futuro e limitado a {@code neokioski.access.max-grant-days}.</li>
+ *   <li>ninguém concede permissão a si mesmo;</li>
+ *   <li>concessões exigem motivo, prazo no futuro e limitado a {@code neokioski.access.max-grant-days};</li>
+ *   <li>não se remove de si a própria capacidade de administrar o acesso (anti-lockout).</li>
  * </ul>
  */
 @Service
@@ -106,12 +108,6 @@ public class AccessAdminService {
         return auditRepository.findRecent(PageRequest.of(0, Math.max(1, limit)));
     }
 
-    /** Permissões que o ator logado pode distribuir (as permanentes do seu perfil; tudo para o super admin). */
-    @Transactional(readOnly = true)
-    public Set<Permission> delegablePermissions() {
-        return accessService.currentUser().map(accessService::profilePermissions).orElse(Set.of());
-    }
-
     // ------------------------------------------------------------------ perfis
 
     /**
@@ -148,13 +144,8 @@ public class AccessAdminService {
         Set<Permission> after = AccessService.withImpliedRead(requested == null ? Set.of() : requested);
         validateKnownPermissions(after);
 
-        Set<Permission> delegable = accessService.profilePermissions(actor);
-        Set<Permission> added = new HashSet<>(after);
-        added.removeAll(before);
-        if (!delegable.containsAll(added)) {
-            throw new AccessRuleException("Você só pode acrescentar a um perfil permissões que você mesmo possui: "
-                    + describe(difference(added, delegable)) + ".");
-        }
+        Set<Permission> added = difference(after, AccessService.withImpliedRead(before));
+        Set<Permission> removed = difference(AccessService.withImpliedRead(before), after);
 
         // Anti-lockout: quem edita não pode retirar a própria capacidade de administrar o acesso.
         if (actor.getProfile() != null && profile.getId() != null && profile.getId().equals(actor.getProfile().getId())
@@ -171,7 +162,7 @@ public class AccessAdminService {
 
         audit(actor, profileId == null ? "PROFILE_CREATED" : "PROFILE_UPDATED", "Perfil " + cleanName,
                 profileId == null ? "Permissões: " + describe(after)
-                        : "Adicionadas: " + describe(added) + "; removidas: " + describe(difference(before, after)));
+                        : "Adicionadas: " + describe(added) + "; removidas: " + describe(removed));
         accessService.invalidateAll();
         return saved;
     }
@@ -226,14 +217,6 @@ public class AccessAdminService {
 
         Set<Permission> normalized = AccessService.withImpliedRead(requested);
         validateKnownPermissions(normalized);
-        Set<Permission> delegable = accessService.profilePermissions(actor);
-        if (!delegable.containsAll(normalized)) {
-            throw new AccessRuleException("Você só pode conceder permissões que possui no seu perfil: "
-                    + describe(difference(normalized, delegable)) + ".");
-        }
-        if (!accessService.isSuperAdmin(actor) && normalized.stream().anyMatch(p -> p.getResource() == AccessResource.ACCESS_CONTROL)) {
-            throw new AccessRuleException("Somente um super administrador pode conceder acesso ao Controle de Acesso.");
-        }
 
         String batchId = UUID.randomUUID().toString();
         List<AccessGrant> created = new ArrayList<>();

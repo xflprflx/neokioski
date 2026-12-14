@@ -58,11 +58,12 @@ Sem `System.out`/`System.err`/`printStackTrace` (guarda: `NoConsoleLoggingTest`)
 - ApexCharts ainda vem do CDN sem versão (`npm/apexcharts`). Fixar a versão é recomendado (ver acima).
 
 ## Usuário de migração separado (menor privilégio, opcional)
-Por padrão a aplicação e o Flyway usam o mesmo usuário de banco, que tem `CREATE` no schema. Para separar:
+Por padrão a aplicação e o Flyway usam o mesmo usuário de banco, que tem `CREATE` no schema. **Nada muda se você não fizer
+nada abaixo.** Para separar (o `application-prod.yml` não tem configuração própria para isso, de propósito: ver "Deploy"):
 
-1. Defina no `.env` do servidor `FLYWAY_USER` e `FLYWAY_PASSWORD` (o `docker-compose.yml` e o `application-prod.yml` já os leem).
-2. **Banco novo**: `init-db.sh` cria os dois usuários sozinho quando `FLYWAY_USER` está definido na criação do volume.
-3. **Banco existente** (SQL como superusuário `postgres`, no banco da aplicação; faça backup antes):
+1. **Banco novo:** defina `MIGRATION_DB_USER` e `MIGRATION_DB_PASSWORD` no `.env` do servidor antes de criar o volume;
+   o `init-db.sh` cria os dois usuários.
+2. **Banco existente** (SQL como superusuário `postgres`, no banco da aplicação; faça backup antes):
 
 ```sql
 CREATE USER migracao WITH PASSWORD '...';
@@ -76,4 +77,11 @@ ALTER DEFAULT PRIVILEGES FOR ROLE migracao IN SCHEMA public GRANT SELECT, INSERT
 ALTER DEFAULT PRIVILEGES FOR ROLE migracao IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO <usuario_da_app>;
 ```
 
-   Depois suba a aplicação com `FLYWAY_USER=migracao`. Testado: a aplicação continua lendo/gravando e perde o DDL.
+3. No `docker-compose.yml` **da VPS**, no serviço `app`, acrescente `SPRING_FLYWAY_USER=migracao` e
+   `SPRING_FLYWAY_PASSWORD=...` (variáveis nativas do Spring Boot). Testado: a aplicação continua lendo/gravando e perde o DDL.
+
+## Deploy: o que a imagem recebe
+O pipeline só faz `docker compose pull app` e sobe o container: **o `docker-compose.yml` e o `nginx/default.conf` da VPS não
+são atualizados pelo deploy**. Por isso o `application-prod.yml` só pode usar as variáveis que o compose **já instalado**
+passa ao container (`SPRING_DATASOURCE_*`, `APP_PROFILE`, `TZ`). `ProdConfigPlaceholdersTest` falha se um placeholder novo
+depender de outra variável. Mudanças em compose/nginx precisam ser copiadas para a VPS manualmente.

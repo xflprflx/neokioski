@@ -17,3 +17,12 @@ spring:
       hibernate:
         # Configuração para garantir a ordem correta no Spring Boot 3+
         delay_validation: true
+server:
+  servlet:
+    session:
+      cookie:
+        # A aplicação roda atrás do nginx com HTTPS: o cookie de sessão nunca deve trafegar em HTTP,
+        # não deve ser lido por JavaScript e não deve acompanhar requisições iniciadas por outros sites.
+        secure: true
+        http-only: true
+        same-site: lax

@@ -3,8 +3,13 @@ package com.xflprflx.neokioski.security;
 import com.vaadin.flow.spring.security.VaadinSecurityConfigurer;
 import com.xflprflx.neokioski.repositories.UserRepository;
 import com.xflprflx.neokioski.ui.views.LoginView;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -14,6 +19,11 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.HeaderWriterFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
 
 /**
  * Configuração de segurança global da aplicação.
@@ -23,6 +33,35 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    // Política única, usada tanto pelo DSL de cabeçalhos quanto pelo filtro eager abaixo (evita divergência).
+    static final String CSP = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'";
+    static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=()";
+    static final long HSTS_MAX_AGE_SECONDS = 31_536_000L;
+
+    /**
+     * Grava os cabeçalhos de segurança no <b>início</b> da requisição.
+     *
+     * <p>O gravador padrão do Spring Security escreve os cabeçalhos quando a resposta é "commitada" e, nas respostas
+     * 200 servidas pelo Vaadin/recursos estáticos (inclusive a página de login), isso não acontece. Gravando antes,
+     * todas as respostas saem protegidas. O gravador do Spring continua ativo e não duplica: ele só escreve um
+     * cabeçalho que ainda não exista.
+     */
+    static class EagerSecurityHeadersFilter extends OncePerRequestFilter {
+        @Override
+        protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+                throws ServletException, IOException {
+            response.setHeader("X-Frame-Options", "SAMEORIGIN");
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setHeader("Content-Security-Policy", CSP);
+            response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+            response.setHeader("Permissions-Policy", PERMISSIONS_POLICY);
+            if (request.isSecure()) { // HSTS só vale em HTTPS (atrás do nginx, via X-Forwarded-Proto)
+                response.setHeader("Strict-Transport-Security", "max-age=" + HSTS_MAX_AGE_SECONDS);
+            }
+            chain.doFilter(request, response);
+        }
+    }
 
     /**
      * Configura a cadeia de filtros de segurança (Security Filter Chain) e
@@ -35,26 +74,28 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         /*
-         * Permite o acesso irrestrito ao console do H2 Database para facilitar os
-         * testes de desenvolvimento, bem como acesso público aos arquivos estáticos
-         * de áudio na pasta /sounds/**.
+         * Acesso público somente aos arquivos estáticos de áudio (/sounds/**). Todo o resto exige autenticação.
+         * (Não há console H2 em runtime: o H2 é dependência apenas de teste, então não existe rota liberada para ele.)
          */
         http.authorizeHttpRequests(auth -> auth
-                .requestMatchers("/h2-console/**").permitAll()
                 .requestMatchers("/sounds/**").permitAll());
 
         /*
-         * Desativa a proteção CSRF apenas para os endpoints do console H2,
-         * já que ele necessita de postbacks e não é compatível nativamente.
+         * Cabeçalhos de segurança. Todos são seguros para o Vaadin (não restringem script-src, que o framework
+         * precisa de inline/eval):
+         *  - X-Frame-Options SAMEORIGIN + CSP frame-ancestors: impede a página de ser embutida por outros sites;
+         *  - CSP base-uri/object-src/form-action: bloqueia <base> injetado, plugins e envio de formulário a terceiros;
+         *  - HSTS: o Spring só o envia em requisições seguras (atrás do nginx, via X-Forwarded-Proto);
+         *  - nosniff, Referrer-Policy e Permissions-Policy: reduzem vazamento e recursos de navegador desnecessários.
          */
-        http.csrf(csrf -> csrf.ignoringRequestMatchers("/h2-console/**"));
-
-        /*
-         * Configura os headers de resposta HTTP, especificamente ajustando o
-         * frameOptions para permitir iframe na mesma origem (necessário pro H2 console funcionar
-         * adequadamente no browser).
-         */
-        http.headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()));
+        http.headers(headers -> headers
+                .frameOptions(frame -> frame.sameOrigin())
+                .contentTypeOptions(Customizer.withDefaults())
+                .httpStrictTransportSecurity(hsts -> hsts.maxAgeInSeconds(HSTS_MAX_AGE_SECONDS).includeSubDomains(false))
+                .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                .permissionsPolicyHeader(permissions -> permissions.policy(PERMISSIONS_POLICY))
+                .contentSecurityPolicy(csp -> csp.policyDirectives(CSP)));
+        http.addFilterBefore(new EagerSecurityHeadersFilter(), HeaderWriterFilter.class);
 
         /*
          * Mágica do Vaadin: Integra o Vaadin ao Spring Security avisando qual

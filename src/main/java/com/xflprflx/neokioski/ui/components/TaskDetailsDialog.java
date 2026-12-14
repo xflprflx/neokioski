@@ -245,6 +245,7 @@ public class TaskDetailsDialog extends Dialog {
 
             chartDiv.addAttachListener(e -> {
                 e.getUI().getPage().executeJs(
+                    ChartSafety.DEFINE_JS.replace("\n", " ") +
                     "if (typeof ApexCharts === 'undefined') {" +
                     "  var script = document.createElement('script');" +
                     "  script.src = 'https://cdn.jsdelivr.net/npm/apexcharts';" +
@@ -305,6 +306,7 @@ public class TaskDetailsDialog extends Dialog {
                     "        legend: { show: true, position: 'top', horizontalAlign: 'left', fontSize: '10px', markers: { radius: 12, width: 8, height: 8 } }," +
                     "        xaxis: { categories: ['Duração'] }" +
                     "      };" +
+                    "      window.nkInstallApexSafety();" +
                     "      var chart = new ApexCharts(el, options);" +
                     "      chart.render();" +
                     "    }" +

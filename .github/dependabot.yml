@@ -7,6 +7,11 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # jackson-bom 2.21+ exige jackson-annotations 2.21+, mas o Spring Boot gerencia a annotations em 2.20.
+      # Sem alinhar isso o Flyway não sobe (NoClassDefFoundError: JsonSerializeAs). Só patch (2.18.x) passa.
+      - dependency-name: "com.fasterxml.jackson:jackson-bom"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       spring-boot:
         patterns: ["org.springframework.boot:*", "org.springframework.*"]

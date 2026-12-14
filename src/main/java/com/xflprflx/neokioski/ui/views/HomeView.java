@@ -32,6 +32,7 @@ import com.xflprflx.neokioski.services.DashboardService;
 import com.xflprflx.neokioski.services.GroupService;
 import com.xflprflx.neokioski.services.TaskTemplateService;
 import com.xflprflx.neokioski.services.UserService;
+import com.xflprflx.neokioski.ui.components.ChartSafety;
 import com.xflprflx.neokioski.ui.components.TaskDetailsDialog;
 import com.xflprflx.neokioski.ui.utils.TaskUIUtils;
 import com.xflprflx.neokioski.models.Task;
@@ -970,6 +971,7 @@ public class HomeView extends Div {
                             setTimeout(tryRenderAll, 100);
                             return;
                         }
+                        window.nkInstallApexSafety();
                         
                         const isDark = () => (document.documentElement.getAttribute('theme') || '').includes('dark');
                         const tc = '#1e293b';
@@ -1197,8 +1199,16 @@ public class HomeView extends Div {
                                 header.style.gap = '12px';
                                 header.style.padding = '0 8px';
                                 header.style.cursor = 'pointer';
-                                header.innerHTML = '<span style="font-weight:700;font-size:13px;color:' + tc + ';">' + cat + '</span>'
-                                    + '<span id="' + tmaSpanId + '" style="font-size:10px;color:#3b82f6;font-weight:700;background:rgba(59,130,246,0.1);padding:2px 10px;border-radius:12px;text-transform:uppercase;">TMA: ' + formatTmaTime(totalSecs) + '</span>';
+                                // textContent (nunca innerHTML): o nome do template é texto livre de usuário.
+                                const catNameSpan = document.createElement('span');
+                                catNameSpan.style.cssText = 'font-weight:700;font-size:13px;color:' + tc + ';';
+                                catNameSpan.textContent = String(cat);
+                                const tmaTotalSpan = document.createElement('span');
+                                tmaTotalSpan.id = tmaSpanId;
+                                tmaTotalSpan.style.cssText = 'font-size:10px;color:#3b82f6;font-weight:700;background:rgba(59,130,246,0.1);padding:2px 10px;border-radius:12px;text-transform:uppercase;';
+                                tmaTotalSpan.textContent = 'TMA: ' + formatTmaTime(totalSecs);
+                                header.appendChild(catNameSpan);
+                                header.appendChild(tmaTotalSpan);
                                 header.onclick = () => {
                                     const rootEl = document.getElementById('dashboard-home');
                                     if (rootEl) rootEl.dispatchEvent(new CustomEvent('tma-clicked', { detail: { category: String(cat) }, bubbles: true, composed: true }));
@@ -1280,12 +1290,12 @@ public class HomeView extends Div {
                                                     totalVal += val;
                                                     const color = w.config.colors[idx];
                                                     itemsHtml += '<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:3px;font-size:11px;">'
-                                                        + '<div style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%%;background:' + color + ';"></span><span>' + s.name + '</span></div>'
+                                                        + '<div style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%%;background:' + color + ';"></span><span>' + window.nkNeutralize(s.name) + '</span></div>'
                                                         + '<span style="font-weight:600;">' + formatTmaTime(val) + '</span></div>';
                                                 }
                                             });
                                             return '<div style="padding:10px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 4px 6px rgba(0,0,0,.08);min-width:200px;color:#1e293b;">'
-                                                + '<div style="font-weight:bold;font-size:13px;margin-bottom:3px;">' + cat + '</div>'
+                                                + '<div style="font-weight:bold;font-size:13px;margin-bottom:3px;">' + window.nkNeutralize(cat) + '</div>'
                                                 + '<div style="font-size:12px;color:#3b82f6;font-weight:600;margin-bottom:8px;border-bottom:1px solid #f1f5f9;padding-bottom:6px;">TMA Total: ' + formatTmaTime(totalVal) + '</div>'
                                                 + itemsHtml + '</div>';
                                         }
@@ -1339,6 +1349,7 @@ public class HomeView extends Div {
                             setTimeout(tryRender, 100);
                             return;
                         }
+                        window.nkInstallApexSafety();
                         
                         const isDark = () => (document.documentElement.getAttribute('theme') || '').includes('dark');
                         const tc = '#1e293b';
@@ -1594,20 +1605,29 @@ public class HomeView extends Div {
                                 comments.forEach(c => {
                                     const tr = document.createElement('tr');
                                     tr.style.borderBottom = '1px solid #f1f5f9';
-                                    tr.innerHTML = `
-                                        <td style="padding: 6px 4px; font-style: italic; color: #475569; word-break: break-word;">
-                                            ${c.comment}
-                                        </td>
-                                        <td style="padding: 6px 4px; vertical-align: top; width: 100px;">
-                                            <a href="javascript:void(0)" 
-                                               style="font-weight: bold; color: #3b82f6; text-decoration: none; font-size: 10px; white-space: nowrap;"
-                                               onmouseover="this.style.textDecoration='underline'"
-                                               onmouseout="this.style.textDecoration='none'"
-                                               onclick="document.getElementById('dashboard-home').dispatchEvent(new CustomEvent('comment-task-clicked', { detail: { taskId: ${c.taskId} }, bubbles: true, composed: true }))">
-                                               Ver detalhes
-                                            </a>
-                                        </td>
-                                    `;
+                                    // Justificativas são texto livre de qualquer usuário: só textContent, nunca HTML.
+                                    const tdComment = document.createElement('td');
+                                    tdComment.style.cssText = 'padding: 6px 4px; font-style: italic; color: #475569; word-break: break-word;';
+                                    tdComment.textContent = c.comment == null ? '' : String(c.comment);
+
+                                    const tdAction = document.createElement('td');
+                                    tdAction.style.cssText = 'padding: 6px 4px; vertical-align: top; width: 100px;';
+                                    const detailsLink = document.createElement('a');
+                                    detailsLink.href = '#';
+                                    detailsLink.textContent = 'Ver detalhes';
+                                    detailsLink.style.cssText = 'font-weight: bold; color: #3b82f6; text-decoration: none; font-size: 10px; white-space: nowrap;';
+                                    detailsLink.addEventListener('mouseover', () => { detailsLink.style.textDecoration = 'underline'; });
+                                    detailsLink.addEventListener('mouseout', () => { detailsLink.style.textDecoration = 'none'; });
+                                    detailsLink.addEventListener('click', (ev) => {
+                                        ev.preventDefault();
+                                        const dashboardRoot = document.getElementById('dashboard-home');
+                                        if (dashboardRoot) {
+                                            dashboardRoot.dispatchEvent(new CustomEvent('comment-task-clicked', { detail: { taskId: Number(c.taskId) }, bubbles: true, composed: true }));
+                                        }
+                                    });
+                                    tdAction.appendChild(detailsLink);
+                                    tr.appendChild(tdComment);
+                                    tr.appendChild(tdAction);
                                     tbody.appendChild(tr);
                                 });
                                 table.appendChild(tbody);
@@ -1622,6 +1642,7 @@ public class HomeView extends Div {
                 })();
                 """, slaNamesJson, slaOnTimeJson, slaDelayedJson, justLabelsJson, justValuesJson, objectMapper.writeValueAsString(data.wordCloud()), activeKeyword != null ? activeKeyword : "", activeKeyword != null ? activeKeyword : "", objectMapper.writeValueAsString(data.recentComments()));
 
+            UI.getCurrent().getPage().executeJs(ChartSafety.DEFINE_JS);
             UI.getCurrent().getPage().executeJs(js);
             UI.getCurrent().getPage().executeJs(slaJs);
         } catch (JsonProcessingException e) {

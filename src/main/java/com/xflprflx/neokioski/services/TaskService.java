@@ -24,6 +24,8 @@ import java.util.stream.Collectors;
  * Serviço principal para gerenciar o ciclo de vida completo de uma tarefa (criação, edição, atualização de passos e deleção).
  */
 public class TaskService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TaskService.class);
+
 
     private final TaskRepository taskRepository;
     private final TemplateStepRelationRepository stepRelationRepository;
@@ -709,8 +711,7 @@ public class TaskService {
                     try {
                         l.accept(task);
                     } catch (Exception e) {
-                        System.err.println("Erro ao notificar listener de Task no grupo " + groupId + ": " + e.getMessage());
-                        e.printStackTrace();
+                        log.error("Erro ao notificar listener de Task no grupo {}", groupId, e);
                     }
                 }
             }
@@ -718,7 +719,7 @@ public class TaskService {
                 try {
                     l.accept(task);
                 } catch (Exception e) {
-                    System.err.println("Erro ao notificar listener global de Task: " + e.getMessage());
+                    log.error("Erro ao notificar listener global de Task", e);
                 }
             }
         };

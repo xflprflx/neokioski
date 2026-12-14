@@ -5,6 +5,7 @@ import com.xflprflx.neokioski.models.User;
 import com.xflprflx.neokioski.repositories.UserRepository;
 import jakarta.persistence.EntityManager;
 import org.hibernate.Session;
+import com.xflprflx.neokioski.validation.PasswordPolicy;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -22,6 +23,33 @@ public class UserService {
     private final EntityManager entityManager;
 
     private AccessService accessService;
+    private com.xflprflx.neokioski.security.UserSessionService sessionService;
+
+    /** Injeção opcional: encerra as sessões do usuário quando a conta é desativada, excluída ou tem a senha redefinida. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSessionService(com.xflprflx.neokioski.security.UserSessionService sessionService) {
+        this.sessionService = sessionService;
+    }
+
+    private com.xflprflx.neokioski.security.LoginAttemptService loginAttempts;
+
+    /** Injeção opcional: ao redefinir a senha, o administrador também desfaz um bloqueio por tentativas de login. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setLoginAttempts(com.xflprflx.neokioski.security.LoginAttemptService loginAttempts) {
+        this.loginAttempts = loginAttempts;
+    }
+
+    private void expireSessions(User user) {
+        if (sessionService != null && user != null) {
+            sessionService.expireSessions(user.getUsername());
+        }
+    }
+
+    private void clearLoginLock(User user) {
+        if (loginAttempts != null && user != null) {
+            loginAttempts.clear(user.getUsername());
+        }
+    }
 
     /** Injeção opcional (evita dependência circular e mantém os testes unitários simples). */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -101,6 +129,7 @@ public class UserService {
             return;
         }
         validateProfileChange(user);
+        boolean passwordChanged = false;
         
         // Se o usuário já existe e a senha está vazia, mantemos a senha antiga
         /*
@@ -116,11 +145,21 @@ public class UserService {
              * Avalia uma condição (if) para desvio de fluxo da lógica principal.
              */
             if (!user.getPassword().startsWith("$2a$") && !user.getPassword().startsWith("$2b$") && !user.getPassword().startsWith("$2y$")) {
+                // A senha foi definida por quem administra (ele a conhece): vale a política e o usuário deverá trocá-la.
+                PasswordPolicy.require(user.getPassword(), user.getUsername());
                 user.setPassword(passwordEncoder.encode(user.getPassword()));
+                user.setMustChangePassword(true);
+                passwordChanged = true;
             }
         }
         
         repository.save(user);
+        if (!user.isActive() || user.isDeleted() || passwordChanged) {
+            expireSessions(user);
+        }
+        if (passwordChanged) {
+            clearLoginLock(user);
+        }
     }
 
     /**
@@ -182,6 +221,7 @@ public class UserService {
     public void delete(User user) {
         ensureNotLastSuperAdmin(user);
         repository.delete(user);
+        expireSessions(user);
     }
 
     /**
@@ -195,6 +235,7 @@ public class UserService {
          */
         if (user == null || user.getId() == null) return;
         ensureNotLastSuperAdmin(user);
+        String previousUsername = user.getUsername(); // as sessões são localizadas pelo nome original
         
         // 1. Remover o usuário de todos os grupos (tabela tb_users_groups)
         entityManager.createNativeQuery("DELETE FROM tb_users_groups WHERE user_id = :userId")
@@ -209,6 +250,9 @@ public class UserService {
         user.setDeleted(true);
         
         repository.save(user);
+        if (sessionService != null) {
+            sessionService.expireSessions(previousUsername);
+        }
     }
 
     /**
@@ -256,7 +300,10 @@ public class UserService {
      */
     public void changePassword(Long userId, String newPassword) {
         repository.findById(userId).ifPresent(user -> {
+            // O próprio usuário escolheu a senha: vale a política e a troca obrigatória deixa de ser exigida.
+            PasswordPolicy.require(newPassword, user.getUsername());
             user.setPassword(passwordEncoder.encode(newPassword));
+            user.setMustChangePassword(false);
             repository.save(user);
         });
     }
@@ -281,11 +328,11 @@ public class UserService {
         sb.append(digits.charAt(rnd.nextInt(digits.length())));
         sb.append(special.charAt(rnd.nextInt(special.length())));
         
-        // Completa até 8 caracteres (mais seguro que 6 para garantir força)
+        // Completa até 14 caracteres (a política exige no mínimo 10)
         /*
          * Inicia um laço de repetição (for) para iterar sobre os elementos.
          */
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 10; i++) {
             sb.append(all.charAt(rnd.nextInt(all.length())));
         }
         
@@ -302,7 +349,14 @@ public class UserService {
         }
         
         String tempPass = new String(passwordArray);
-        changePassword(userId, tempPass);
+        repository.findById(userId).ifPresent(user -> {
+            // Quem gera a senha temporária a conhece: o usuário deve trocá-la no primeiro acesso.
+            user.setPassword(passwordEncoder.encode(tempPass));
+            user.setMustChangePassword(true);
+            repository.save(user);
+            expireSessions(user);
+            clearLoginLock(user);
+        });
         /*
          * Retorna o resultado final processado pelo métodx.
          */

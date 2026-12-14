@@ -15,6 +15,8 @@ import java.util.stream.Collectors;
  * Serviço que orquestra a criação e administração dos templates estruturais utilizados nas tarefas.
  */
 public class TaskTemplateService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(TaskTemplateService.class);
+
 
     private final TaskTemplateRepository taskTemplateRepository;
     private final TaskFieldDefinitionRepository taskFieldDefinitionRepository;
@@ -112,7 +114,7 @@ public class TaskTemplateService {
                 }
             }
         } catch (Exception e) {
-            System.err.println("Aviso: Falha ao tentar reagendar alertas das tarefas ativas: " + e.getMessage());
+            log.warn("Falha ao reagendar alertas das tarefas ativas", e);
         }
 
         return savedTemplate;

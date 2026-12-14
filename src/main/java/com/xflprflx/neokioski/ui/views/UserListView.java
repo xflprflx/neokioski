@@ -124,7 +124,8 @@ public class UserListView extends VerticalLayout {
         try {
             action.run();
             return true;
-        } catch (com.xflprflx.neokioski.services.AccessRuleException | org.springframework.security.access.AccessDeniedException ex) {
+        } catch (com.xflprflx.neokioski.services.AccessRuleException | org.springframework.security.access.AccessDeniedException
+                 | com.xflprflx.neokioski.validation.PasswordPolicyException ex) {
             Notification.show(ex.getMessage(), 5000, Notification.Position.MIDDLE)
                     .addThemeVariants(com.vaadin.flow.component.notification.NotificationVariant.LUMO_ERROR);
             return false;

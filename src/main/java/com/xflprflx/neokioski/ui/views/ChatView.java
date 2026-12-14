@@ -45,6 +45,8 @@ import java.util.stream.Collectors;
 @Route(value = "chat", layout = MainLayout.class)
 @PageTitle("Chat | NeoKioski")
 public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChatView.class);
+
 
     private final ChatService chatService;
     private final GroupService groupService;
@@ -2509,7 +2511,7 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
                         }
                         updateEmptyState();
                     } catch (Exception e) {
-                        System.err.println("Erro no taskListener do ChatView: " + e.getMessage());
+                        log.error("Erro no taskListener do ChatView", e);
                     }
                 });
             }

@@ -54,6 +54,8 @@ import java.util.stream.Stream;
  * View da tela inicial (Dashboard) que apresenta os principais gráficos, métricas pendentes e alertas para o usuário logado.
  */
 public class HomeView extends Div {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(HomeView.class);
+
 
     private final DashboardService dashboardService;
     private final SecurityService securityService;
@@ -139,7 +141,7 @@ public class HomeView extends Div {
                     }
                 }
             } catch (Exception ex) {
-                ex.printStackTrace();
+                log.error("Erro ao montar o dashboard", ex);
             }
         }).addEventData("event.detail.category");
 
@@ -167,7 +169,7 @@ public class HomeView extends Div {
                     }
                 }
             } catch (Exception ex) {
-                ex.printStackTrace();
+                log.error("Erro ao montar o dashboard", ex);
             }
         }).addEventData("event.detail.category");
 
@@ -193,7 +195,7 @@ public class HomeView extends Div {
                     }
                 }
             } catch (Exception ex) {
-                ex.printStackTrace();
+                log.error("Erro ao montar o dashboard", ex);
             }
         }).addEventData("event.detail.category");
 
@@ -210,7 +212,7 @@ public class HomeView extends Div {
                         }
                     }
                 }
-            } catch (Exception ex) { ex.printStackTrace(); }
+            } catch (Exception ex) { log.error("Erro ao montar o dashboard", ex); }
         }).addEventData("event.detail.category");
 
         getElement().addEventListener("justification-clicked", e -> {
@@ -226,7 +228,7 @@ public class HomeView extends Div {
                         }
                     }
                 }
-            } catch (Exception ex) { ex.printStackTrace(); }
+            } catch (Exception ex) { log.error("Erro ao montar o dashboard", ex); }
         }).addEventData("event.detail.category");
 
         getElement().addEventListener("keyword-clicked", e -> {
@@ -242,7 +244,7 @@ public class HomeView extends Div {
                         }
                     }
                 }
-            } catch (Exception ex) { ex.printStackTrace(); }
+            } catch (Exception ex) { log.error("Erro ao montar o dashboard", ex); }
         }).addEventData("event.detail.keyword");
 
         getElement().addEventListener("comment-task-clicked", e -> {
@@ -256,7 +258,7 @@ public class HomeView extends Div {
                         }));
                     });
                 }
-            } catch (Exception ex) { ex.printStackTrace(); }
+            } catch (Exception ex) { log.error("Erro ao montar o dashboard", ex); }
         }).addEventData("event.detail.taskId");
 
         createFloatingActionButton();
@@ -1646,7 +1648,7 @@ public class HomeView extends Div {
             UI.getCurrent().getPage().executeJs(js);
             UI.getCurrent().getPage().executeJs(slaJs);
         } catch (JsonProcessingException e) {
-            e.printStackTrace();
+            log.error("Erro ao montar o dashboard", e);
         }
     }
 }

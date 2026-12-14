@@ -35,11 +35,11 @@ public @interface ValidPassword {
     Class<? extends Payload>[] payload() default {};
 
     /**
-     * Tamanho mínimo exigido para a senha. O padrão é 6.
+     * Tamanho mínimo exigido para a senha. O padrão é 10 (veja {@link PasswordPolicy}).
      *
      * @return O comprimento mínimo da senha.
      */
-    int minLength() default 6;
+    int minLength() default 10;
 
     /**
      * Define se a senha exige pelo menos uma letra maiúscula.

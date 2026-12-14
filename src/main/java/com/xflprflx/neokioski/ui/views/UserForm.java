@@ -16,6 +16,7 @@ import com.vaadin.flow.data.binder.BeanValidationBinder;
 import com.vaadin.flow.data.binder.Binder;
 import com.vaadin.flow.shared.Registration;
 import com.xflprflx.neokioski.models.User;
+import com.xflprflx.neokioski.validation.PasswordPolicy;
 
 /**
  * Formulário visual utilizado para cadastro e edição dos usuários do sistema e suas permissões (Roles).
@@ -71,16 +72,9 @@ public class UserForm extends FormLayout {
                  * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
                  */
                 if (pass == null || pass.isEmpty()) return true;
-                // Critérios de senha forte: min 6, [A-Z], [a-z], [0-9], [@$!%*?&]
-                /*
-                 * Retorna o componente renderizado ou o valor da operação atual.
-                 */
-                return pass.length() >= 6 && 
-                       pass.matches(".*[A-Z].*") && 
-                       pass.matches(".*[a-z].*") && 
-                       pass.matches(".*\\d.*") && 
-                       pass.matches(".*[@$!%*?&].*");
-            }, "A senha deve conter ao menos 6 caracteres, incluindo maiúsculas, minúsculas, números e símbolos (@$!%*?&)")
+                // Política única (mín. 10, maiúscula, minúscula, número, símbolo, sem o nome de usuário)
+                return PasswordPolicy.isValid(pass, username.getValue());
+            }, PasswordPolicy.REQUIREMENTS)
             .bind(user -> "", (user, pass) -> {
                 /*
                  * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.

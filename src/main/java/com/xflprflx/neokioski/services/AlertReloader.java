@@ -15,6 +15,8 @@ import java.util.List;
  */
 @Component
 public class AlertReloader {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AlertReloader.class);
+
 
     private final TaskRepository taskRepository;
     private final TaskAlertService taskAlertService;
@@ -46,7 +48,7 @@ public class AlertReloader {
         /*
          * Exibe um log no console indicando o início do agendamento dinâmico.
          */
-        System.out.println(">>> Inicializando o agendador de alertas dinâmicos...");
+        log.info("Inicializando o agendador de alertas dinâmicos...");
 
         /*
          * Consulta o repositório para listar todas as tarefas globais que ainda
@@ -89,6 +91,6 @@ public class AlertReloader {
         /*
          * Exibe um log no console confirmando a quantidade final de alertas agendados em memória.
          */
-        System.out.println(">>> Foram agendados " + count + " gatilhos em RAM para tarefas pendentes.");
+        log.info("Foram agendados {} gatilhos em memória para tarefas pendentes.", count);
     }
 }

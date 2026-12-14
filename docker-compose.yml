@@ -11,6 +11,9 @@ services:
       - SPRING_DATASOURCE_PASSWORD=${DATASOURCE_PASSWORD_PROD}
       - APP_PROFILE=prod
       - TZ=America/Sao_Paulo
+      # Primeiro super administrador, vindo dos secrets do GitHub no deploy; ignorado se já existir um.
+      - NEOKIOSKI_BOOTSTRAP_ADMIN_USERNAME=${ADMIN_BOOTSTRAP_USERNAME:-}
+      - NEOKIOSKI_BOOTSTRAP_ADMIN_PASSWORD=${ADMIN_BOOTSTRAP_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy

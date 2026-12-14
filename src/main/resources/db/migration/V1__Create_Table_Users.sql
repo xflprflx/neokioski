@@ -13,7 +13,3 @@ CREATE TABLE IF NOT EXISTS tb_users
     CONSTRAINT tb_users_username_key UNIQUE (username),
     CONSTRAINT tb_users_role_check CHECK (role::text = ANY (ARRAY['ADMIN'::character varying, 'SELLER'::character varying, 'LOGISTICS'::character varying]::text[]))
 );
-
-INSERT INTO tb_users(name, username, password, role, is_active, notify_store_order, notify_chat_sounds) VALUES ('Filipe Machado', 'flpmcd', '$2a$10$zFWu9UncFTPVxU5UwDROmOsAU8/GahmwjmzHCLs8c.8XqGfg3w4wq', 'ADMIN', true, true, true);
-INSERT INTO tb_users(name, username, password, role, is_active, notify_store_order, notify_chat_sounds) VALUES ('Rubens Machado', 'rbnmcd', '$2a$10$zFWu9UncFTPVxU5UwDROmOsAU8/GahmwjmzHCLs8c.8XqGfg3w4wq', 'SELLER', true, false, false);
-INSERT INTO tb_users(name, username, password, role, is_active, notify_store_order, notify_chat_sounds) VALUES ('Mariana Bedin', 'mrnbdn', '$2a$10$zFWu9UncFTPVxU5UwDROmOsAU8/GahmwjmzHCLs8c.8XqGfg3w4wq', 'LOGISTICS', true, false, true);

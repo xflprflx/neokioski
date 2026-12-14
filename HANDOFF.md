@@ -1,4 +1,4 @@
-# HANDOFF — NeoKioski (atualizado em 2026-12-14)
+# HANDOFF — NeoKioski (atualizado em 2026-12-14, 2ª sessão)
 
 Não existe CLAUDE.md. Idioma do projeto, commits, PRs e respostas ao usuário: **português**. Itens "NV" = não verificado por mim.
 
@@ -40,6 +40,18 @@ Ambiente desta sessão (efêmero, pode não existir): JDK 25 foi instalado com `
 - **Deploy**: run #23 (`321b4af`) terminou `success`, incluindo o health check do workflow. **NV por mim**: abrir o site real, confirmar login e que a V39 foi aplicada (esperado: `flpmcd`, `rbnmcd`, `mrnbdn` forçados a trocar a senha). **O usuário ainda não foi avisado do resultado do #23.**
 - **Quebrado/risco conhecido**: nada no código. Manual pendente na VPS: `nginx/default.conf` **não** é atualizado pelo deploy (o `limit_req`/`server_tokens`/TLS do #40 só valem depois de copiar o arquivo e rodar `nginx -t`; NV).
 - Meio feito: usuário de migração separado (opt-in) está pronto (`init-db.sh`, `SEGURANCA.md`), mas **não ativado** em produção.
+
+## 5b. Sessão seguinte (branch `claude/ecstatic-shannon-gdm956`)
+- Usuário confirmou produção no ar; `nginx/default.conf` copiado para a VPS via WinSCP, `nginx -t` ok e reload feito
+  (verificado: `Server: nginx` sem versão e headers presentes; TLS 1.1 recusado e `limit_req` NV). Pendência 1 fechada.
+- Pedido: poder **zerar o banco** e subir só 1 admin com senha nos secrets do GitHub. Feito: V1 **editada** sem os
+  inserts (decisão do usuário: editar a V1, manter Relatório Loja da V26 e perfis Comercial/Logística), `import.sql`
+  removido (morto), `security/AdminBootstrap` (cria super admin se não houver nenhum ativo, a partir de
+  `NEOKIOSKI_BOOTSTRAP_ADMIN_*`, com troca obrigatória), `deploy.yml` exporta secrets `ADMIN_BOOTSTRAP_USERNAME/PASSWORD`,
+  `docker-compose.yml` repassa. Procedimento de reset em `SEGURANCA.md`. Verificado em Postgres local vazio (perfil
+  prod): admin criado, login → `/trocar-senha` → painel; 2º boot ignora as variáveis; 265 testes + 3 ITs ok.
+- **Consequência**: com a imagem nova, banco que tem a V1 antiga não sobe (checksum). Produção precisa ser zerada no
+  mesmo momento do deploy (ordem em `SEGURANCA.md`). NV: o reset real na VPS.
 
 ## 6. Tarefa em andamento
 Último pedido de trabalho: acompanhar o deploy depois do merge do #57. Concluído: #23 passou. **Próximo passo concreto**: (1) avisar o usuário que o #23 passou; (2) pedir/checar que o site responde e que o login funciona; (3) lembrar de copiar `nginx/default.conf` para a VPS. Depois disso, o usuário escolhe a prioridade da seção 10 (ele ainda não escolheu).

@@ -9,9 +9,6 @@ services:
       - SPRING_DATASOURCE_URL=${DATASOURCE_URL_PROD}
       - SPRING_DATASOURCE_USERNAME=${DATASOURCE_USERNAME_PROD}
       - SPRING_DATASOURCE_PASSWORD=${DATASOURCE_PASSWORD_PROD}
-      # Opcional (menor privilégio): usuário das migrations. Sem definir, usa o mesmo usuário da aplicação.
-      - FLYWAY_USER=${FLYWAY_USER:-${DATASOURCE_USERNAME_PROD}}
-      - FLYWAY_PASSWORD=${FLYWAY_PASSWORD:-${DATASOURCE_PASSWORD_PROD}}
       - APP_PROFILE=prod
       - TZ=America/Sao_Paulo
     depends_on:
@@ -29,8 +26,8 @@ services:
       - APP_DB_USER=${DATASOURCE_USERNAME_PROD}
       - APP_DB_PASSWORD=${DATASOURCE_PASSWORD_PROD}
       # Opcional: se definidos (somente na 1ª criação do volume), cria um usuário de migração separado.
-      - MIGRATION_DB_USER=${FLYWAY_USER:-}
-      - MIGRATION_DB_PASSWORD=${FLYWAY_PASSWORD:-}
+      - MIGRATION_DB_USER=${MIGRATION_DB_USER:-}
+      - MIGRATION_DB_PASSWORD=${MIGRATION_DB_PASSWORD:-}
       - TZ=America/Sao_Paulo
     volumes:
       - postgres_data:/var/lib/postgresql/data

@@ -25,3 +25,55 @@ Nome de template, etapa, SLA e justificativas são **texto livre de usuários**.
   uma subclasse que neutraliza `<` e `>` nas chaves `name`, `x`, `categories` e `labels` antes de criar o gráfico.
 - Em HTML montado à mão (tooltip `custom`), use `window.nkNeutralize(...)`.
 - Efeito colateral: um nome com `<` ou `>` aparece como `&lt;`/`&gt;` em textos SVG do gráfico (só ocorre com conteúdo malicioso).
+
+## Login e senhas
+- **Política única** (`PasswordPolicy`): 10 a 72 bytes, com maiúscula, minúscula, número e símbolo (qualquer caractere
+  não alfanumérico), sem conter o nome de usuário. Vale na interface e **no servidor** (`UserService`).
+- **Troca obrigatória** (`must_change_password`): senha definida por um administrador (cadastro, edição ou "Gerar Senha")
+  e as 3 contas semeadas pela V1 forçam a tela `/trocar-senha` no próximo acesso; nada mais abre até a troca
+  (`AccessRouteGuard`). A senha temporária tem 14 caracteres.
+- **Contas semeadas pela V1** (`flpmcd`, `rbnmcd`, `mrnbdn`): os hashes BCrypt estão no histórico do git. A V39 só força a
+  troca no próximo login; **não** invalida os hashes para não trancar o único administrador. Se o repositório for
+  ou puder vir a ser público, troque essas senhas agora (o hash antigo continua no histórico).
+- **Força bruta** (`LoginAttemptService`): 5 falhas em 15 min bloqueiam o usuário por 15 min (nem a senha correta entra);
+  20 falhas de um IP bloqueiam o envio do formulário desse IP. Mesma mensagem genérica para usuário inexistente.
+  O estado é em memória (reiniciar zera; com várias instâncias cada uma conta separado). Redefinir a senha desbloqueia.
+  Ajustável: `neokioski.security.login.{max-user-attempts,max-ip-attempts,window-minutes,lock-minutes}`.
+- **nginx**: `limit_req` só no `POST /login` (30/min por IP, rajada de 20), como primeira barreira.
+
+## Sessões
+Desativar, excluir, anonimizar ou redefinir a senha de um usuário **encerra as sessões dele** (`UserSessionService` +
+`SessionRegistry`): na próxima ação ele volta ao login. Mudanças de permissão valem na hora para quem opera (cache de 15 s).
+
+## `@ClientCallable`
+Métodos `@ClientCallable` são chamáveis direto pelo navegador, sem passar pelas telas. `AccessCoverageTest` mantém uma
+lista dos revisados; um novo falha o teste até alguém conferir o acesso dentro do método e incluí-lo.
+
+## Logs
+Sem `System.out`/`System.err`/`printStackTrace` (guarda: `NoConsoleLoggingTest`); use SLF4J. Dados de usuário só em `debug`.
+
+## Cadeia de suprimentos
+- Actions do GitHub fixadas por **SHA** (comentário `# vN` indica a versão); o Dependabot (`.github/dependabot.yml`)
+  propõe atualizações semanais de Maven, npm, Docker e Actions.
+- ApexCharts ainda vem do CDN sem versão (`npm/apexcharts`). Fixar a versão é recomendado (ver acima).
+
+## Usuário de migração separado (menor privilégio, opcional)
+Por padrão a aplicação e o Flyway usam o mesmo usuário de banco, que tem `CREATE` no schema. Para separar:
+
+1. Defina no `.env` do servidor `FLYWAY_USER` e `FLYWAY_PASSWORD` (o `docker-compose.yml` e o `application-prod.yml` já os leem).
+2. **Banco novo**: `init-db.sh` cria os dois usuários sozinho quando `FLYWAY_USER` está definido na criação do volume.
+3. **Banco existente** (SQL como superusuário `postgres`, no banco da aplicação; faça backup antes):
+
+```sql
+CREATE USER migracao WITH PASSWORD '...';
+GRANT CONNECT ON DATABASE <banco> TO migracao;
+GRANT USAGE, CREATE ON SCHEMA public TO migracao;
+REASSIGN OWNED BY <usuario_da_app> TO migracao;     -- tabelas, sequências e flyway_schema_history
+REVOKE CREATE ON SCHEMA public FROM <usuario_da_app>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO <usuario_da_app>;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO <usuario_da_app>;
+ALTER DEFAULT PRIVILEGES FOR ROLE migracao IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO <usuario_da_app>;
+ALTER DEFAULT PRIVILEGES FOR ROLE migracao IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO <usuario_da_app>;
+```
+
+   Depois suba a aplicação com `FLYWAY_USER=migracao`. Testado: a aplicação continua lendo/gravando e perde o DDL.

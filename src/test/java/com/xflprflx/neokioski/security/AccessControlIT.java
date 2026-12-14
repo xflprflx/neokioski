@@ -117,7 +117,7 @@ class AccessControlIT {
         User u = new User();
         u.setName(username);
         u.setUsername(username);
-        u.setPassword("x");
+        u.setPassword("$2a$10$" + "x".repeat(53)); // hash de aparência BCrypt: o serviço só aplica a política a senha em texto
         u.setActive(true);
         u.setProfile(profileRepository.findByNameIgnoreCase(profileName).orElseThrow());
         return userRepository.save(u);

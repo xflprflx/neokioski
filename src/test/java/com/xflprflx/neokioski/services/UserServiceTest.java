@@ -162,9 +162,9 @@ public class UserServiceTest {
     void shouldEncodeNewPasswordIfProvided() {
         User updatedUser = new User();
         updatedUser.setId(1L);
-        updatedUser.setPassword("new_password");
+        updatedUser.setPassword("N0va-Senha!2026");
 
-        when(passwordEncoder.encode("new_password")).thenReturn("NEW_HASH");
+        when(passwordEncoder.encode("N0va-Senha!2026")).thenReturn("NEW_HASH");
 
         userService.save(updatedUser);
 
@@ -352,9 +352,9 @@ public class UserServiceTest {
         User user = new User();
         user.setId(1L);
         when(repository.findById(1L)).thenReturn(Optional.of(user));
-        when(passwordEncoder.encode("nova_senha")).thenReturn("NOVA_HASH");
+        when(passwordEncoder.encode("Nova-Senha#2026")).thenReturn("NOVA_HASH");
 
-        userService.changePassword(1L, "nova_senha");
+        userService.changePassword(1L, "Nova-Senha#2026");
 
         assertEquals("NOVA_HASH", user.getPassword());
         verify(repository).save(user);
@@ -375,8 +375,8 @@ public class UserServiceTest {
     // =====================================================================
 
     @Test
-    @DisplayName("generateTemporaryPassword retorna senha de 8 caracteres")
-    void generateTemporaryPassword_returnsEightCharPassword() {
+    @DisplayName("generateTemporaryPassword retorna senha de 14 caracteres")
+    void generateTemporaryPassword_returnsFourteenCharPassword() {
         User user = new User();
         user.setId(1L);
         when(repository.findById(1L)).thenReturn(Optional.of(user));
@@ -384,7 +384,7 @@ public class UserServiceTest {
 
         String tempPass = userService.generateTemporaryPassword(1L);
 
-        assertEquals(8, tempPass.length());
+        assertEquals(14, tempPass.length());
     }
 
     @Test

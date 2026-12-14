@@ -24,6 +24,8 @@ import java.util.function.Consumer;
  * Serviço responsável por gerenciar a lógica de negócios relacionada às mensagens de chat (envio, edição, exclusão e reações).
  */
 public class ChatService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChatService.class);
+
 
     private final ChatMessageRepository repository;
     private final MessageReactionRepository reactionRepository;
@@ -366,7 +368,7 @@ public class ChatService {
                     try {
                         listener.accept(readyMessage);
                     } catch (Exception e) {
-                        System.err.println("Erro ao notificar listener de Chat no grupo " + groupId + ": " + e.getMessage());
+                        log.error("Erro ao notificar listener de Chat no grupo {}", groupId, e);
                     }
                 }
             }

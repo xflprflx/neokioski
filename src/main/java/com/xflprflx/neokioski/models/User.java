@@ -38,6 +38,7 @@ public class User {
     @Column(nullable = false)
     private String password;
     private boolean isActive;
+    private boolean mustChangePassword;
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "profile_id", nullable = false)
     private AccessProfile profile;
@@ -99,6 +100,15 @@ public class User {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    /** Quando verdadeiro, o usuário só consegue acessar a tela de troca de senha até definir uma nova. */
+    public boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    public void setMustChangePassword(boolean mustChangePassword) {
+        this.mustChangePassword = mustChangePassword;
     }
 
     public boolean isActive() {

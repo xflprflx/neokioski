@@ -24,6 +24,7 @@ import com.xflprflx.neokioski.models.ChatMessage;
 import com.xflprflx.neokioski.ui.components.VersionLabel;
 import com.xflprflx.neokioski.models.Group;
 import com.xflprflx.neokioski.models.User;
+import com.xflprflx.neokioski.validation.PasswordPolicy;
 import com.xflprflx.neokioski.security.SecurityService;
 import com.xflprflx.neokioski.services.*;
 
@@ -39,6 +40,8 @@ import java.util.function.Consumer;
  */
 @com.vaadin.flow.server.auth.AnonymousAllowed
 public class MainLayout extends AppLayout implements AfterNavigationObserver, BeforeEnterObserver {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(MainLayout.class);
+
 
     private final transient AuthenticationContext authContext;
     private final GroupService groupService;
@@ -256,7 +259,7 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
              */
             if (!active) {
-                System.out.println("[SECURITY] Usuário inativo detectado na navegação: " + u.getUsername());
+                log.warn("[SECURITY] Usuário inativo detectado na navegação: {}", u.getUsername());
                 
                 // Forçar logout e redirecionar
                 /*
@@ -410,12 +413,12 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
                  */
                 if (getUI().isEmpty()) return;
                 
-                System.out.println("[DEBUG-SOUND] Mensagem recebida por: " + u.getUsername() + " (ID: " + u.getId() + ")");
+                log.debug("[DEBUG-SOUND] Mensagem recebida por: " + u.getUsername() + " (ID: " + u.getId() + ")");
 
                 // Buscar usuário fresco para garantir preferências atuais (NotifyStoreOrder, etc)
                 userService.findById(u.getId()).ifPresentOrElse(freshUser -> {
                     
-                    System.out.println("[DEBUG-SOUND] Usuário: " + freshUser.getUsername() + 
+                    log.debug("[DEBUG-SOUND] Usuário: " + freshUser.getUsername() + 
                                      " | Role: " + (freshUser.getProfile() != null ? freshUser.getProfile().getName() : "NULL") +
                                      " | Pedidos: " + freshUser.isNotifyStoreOrder() + 
                                      " | Chat: " + freshUser.isNotifyChatSounds());
@@ -426,14 +429,14 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
                                           message.getGroup().getId().equals(this.currentChatGroupId);
 
                     if (!isCurrentChat) {
-                        System.out.println("[DEBUG-SOUND] Ignorando som: o usuário não está no chat do alerta.");
+                        log.debug("[DEBUG-SOUND] Ignorando som: o usuário não está no chat do alerta.");
                         return; // Só ouvir se estiver com o chat da conversa aberto
                     }
 
                     // 2) Só ouvir se não for o próprio autor
                     boolean isAuthor = message.getUser() != null && message.getUser().getId().equals(freshUser.getId());
                     if (isAuthor) {
-                        System.out.println("[DEBUG-SOUND] Ignorando som: o usuário é o próprio autor da mensagem.");
+                        log.debug("[DEBUG-SOUND] Ignorando som: o usuário é o próprio autor da mensagem.");
                         return; // Quem mandou a mensagem/evento não ouve
                     }
 
@@ -442,22 +445,22 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
                      * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
                      */
                     if (message.getAlertSound() != null && !message.getAlertSound().isEmpty()) {
-                        System.out.println("[DEBUG-SOUND] Operacional: " + message.getAlertSound() + " | Roles: " + message.getAlertRoles());
+                        log.debug("[DEBUG-SOUND] Operacional: " + message.getAlertSound() + " | Roles: " + message.getAlertRoles());
                         
                         boolean hasRoleAccess = com.xflprflx.neokioski.utils.AlertProfileUtils.isTargeted(message.getAlertRoles(), freshUser);
 
-                        System.out.println("[DEBUG-SOUND] hasRoleAccess: " + hasRoleAccess);
+                        log.debug("[DEBUG-SOUND] hasRoleAccess: " + hasRoleAccess);
 
                         /*
                          * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
                          */
                         if (hasRoleAccess && freshUser.isNotifyStoreOrder()) {
                             getUI().ifPresent(ui -> ui.access(() -> {
-                                System.out.println("[DEBUG-SOUND] Tocar JS: " + message.getAlertSound());
+                                log.debug("[DEBUG-SOUND] Tocar JS: " + message.getAlertSound());
                                 ui.getPage().executeJs("if(window.playAlertSound) { window.playAlertSound($0); }", message.getAlertSound());
                             }));
                         } else {
-                            System.out.println("[DEBUG-SOUND] Bloqueado: Access=" + hasRoleAccess + ", Notify=" + freshUser.isNotifyStoreOrder());
+                            log.debug("[DEBUG-SOUND] Bloqueado: Access=" + hasRoleAccess + ", Notify=" + freshUser.isNotifyStoreOrder());
                         }
                         return;
                     }
@@ -494,13 +497,13 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
                              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
                              */
                             if (soundToPlay != null) {
-                                System.out.println("[DEBUG-SOUND] Tocar JS Chat: " + soundToPlay);
+                                log.debug("[DEBUG-SOUND] Tocar JS Chat: " + soundToPlay);
                                 ui.getPage().executeJs("if(window.playAlertSound) { window.playAlertSound($0); }", soundToPlay);
                             }
                         }));
                     }
                 }, () -> {
-                    System.out.println("[DEBUG-SOUND] ERRO: Usuário ID " + u.getId() + " não encontrado pelo userService!");
+                    log.debug("[DEBUG-SOUND] ERRO: Usuário ID " + u.getId() + " não encontrado pelo userService!");
                 });
             };
             
@@ -515,11 +518,11 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
              */
             if (u.isSuperAdmin() && (groups == null || groups.isEmpty())) {
-                System.out.println("[DEBUG-SOUND] Admin sem grupos explícitos. Registrando fallback global.");
+                log.debug("[DEBUG-SOUND] Admin sem grupos explícitos. Registrando fallback global.");
                 groups = groupService.findAll();
             }
 
-            System.out.println("[DEBUG-SOUND] Usuário " + u.getUsername() + " registrando em " + (groups != null ? groups.size() : 0) + " grupos.");
+            log.debug("[DEBUG-SOUND] Usuário " + u.getUsername() + " registrando em " + (groups != null ? groups.size() : 0) + " grupos.");
             
             /*
              * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
@@ -643,17 +646,10 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
                 return;
             }
 
-            // Validar força da senha: min 6, [A-Z], [a-z], [0-9], [@$!%*?&]
-            /*
-             * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-             */
-            if (!(newPass.length() >= 6 && 
-                  newPass.matches(".*[A-Z].*") && 
-                  newPass.matches(".*[a-z].*") && 
-                  newPass.matches(".*\\d.*") && 
-                  newPass.matches(".*[@$!%*?&].*"))) {
-                Notification.show("A senha deve conter ao menos 6 caracteres, incluindo maiúsculas, minúsculas, números e símbolos (@$!%*?&)", 
-                        5000, Notification.Position.MIDDLE)
+            // Política única de senha (mesma do cadastro de usuários e da troca obrigatória)
+            String policyError = PasswordPolicy.error(newPass, currentUser.getUsername());
+            if (policyError != null) {
+                Notification.show(policyError, 6000, Notification.Position.MIDDLE)
                         .addThemeVariants(NotificationVariant.LUMO_ERROR);
                 return;
             }

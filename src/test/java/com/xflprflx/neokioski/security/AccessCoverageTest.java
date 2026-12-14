@@ -10,6 +10,7 @@ import com.xflprflx.neokioski.services.TaskService;
 import com.xflprflx.neokioski.services.TaskTemplateService;
 import com.xflprflx.neokioski.services.UserService;
 import com.xflprflx.neokioski.ui.views.AccessDeniedView;
+import com.xflprflx.neokioski.ui.views.ChangePasswordView;
 import com.xflprflx.neokioski.ui.views.LoginView;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,7 @@ class AccessCoverageTest {
         int found = 0;
         for (BeanDefinition def : scanner.findCandidateComponents("com.xflprflx.neokioski.ui.views")) {
             Class<?> view = Class.forName(def.getBeanClassName());
-            if (view == LoginView.class || view == AccessDeniedView.class) continue;
+            if (view == LoginView.class || view == AccessDeniedView.class || view == ChangePasswordView.class) continue;
             found++;
             boolean permitAll = view.isAnnotationPresent(jakarta.annotation.security.PermitAll.class);
             boolean requires = view.isAnnotationPresent(RequiresAccess.class);
@@ -96,6 +97,38 @@ class AccessCoverageTest {
         assertGuarded(ChatService.class, "TASKS", "sendMessageWithTask");
         assertGuarded(TaskService.class, "TASKS", "createTask", "executeStep");
         assertGuarded(AccessAdminService.class, "ACCESS_CONTROL", "saveProfile", "deleteProfile", "grant", "revokeBatch");
+    }
+
+    /**
+     * Métodos {@code @ClientCallable} podem ser invocados diretamente pelo navegador, sem passar pelas telas nem pelo
+     * {@code AccessRouteGuard}. Os atuais só devolvem sugestões de menção (nome/usuário de quem o usuário já enxerga no
+     * chat) e guardam qual campo está ativo; nenhum altera dados. Um método novo exige revisão: confira o acesso DENTRO
+     * dele e só então inclua-o aqui.
+     */
+    private static final java.util.Set<String> REVIEWED_CLIENT_CALLABLES = java.util.Set.of(
+            "ChatView.showSuggestions", "ChatView.hideSuggestions", "ChatView.setActiveTargetById",
+            "TaskTemplateEditorView.showSuggestions", "TaskTemplateEditorView.hideSuggestions",
+            "TaskTemplateEditorView.setActiveTargetById");
+
+    @Test
+    @DisplayName("Todo @ClientCallable foi revisado quanto a controle de acesso")
+    void clientCallableMethodsAreReviewed() throws Exception {
+        ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false);
+        scanner.addIncludeFilter((reader, factory) -> true);
+        java.util.Set<String> found = new java.util.TreeSet<>();
+        for (BeanDefinition def : scanner.findCandidateComponents("com.xflprflx.neokioski.ui")) {
+            Class<?> type = Class.forName(def.getBeanClassName());
+            for (Method m : type.getDeclaredMethods()) {
+                if (m.isAnnotationPresent(com.vaadin.flow.component.ClientCallable.class)) {
+                    found.add(type.getSimpleName() + "." + m.getName());
+                }
+            }
+        }
+        assertFalse(found.isEmpty(), "esperava encontrar os @ClientCallable existentes");
+        java.util.Set<String> unreviewed = new java.util.TreeSet<>(found);
+        unreviewed.removeAll(REVIEWED_CLIENT_CALLABLES);
+        assertTrue(unreviewed.isEmpty(), "@ClientCallable sem revisão de acesso: " + unreviewed
+                + " (valide a permissão dentro do método e inclua-o em REVIEWED_CLIENT_CALLABLES)");
     }
 
     private void assertGuarded(Class<?> service, String resource, String... methods) {

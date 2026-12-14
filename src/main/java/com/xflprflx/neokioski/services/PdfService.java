@@ -30,6 +30,8 @@ import java.util.stream.Collectors;
  * Serviço responsável por construir e exportar arquivos e relatórios em formato PDF utilizando a biblioteca OpenPDF.
  */
 public class PdfService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PdfService.class);
+
 
     private final StoreReportConfigRepository configRepository;
     private final TaskService taskService;
@@ -166,7 +168,7 @@ public class PdfService {
 
             document.close();
         } catch (DocumentException e) {
-            e.printStackTrace();
+            log.error("Erro ao gerar o PDF", e);
         }
 
         /*
@@ -224,7 +226,7 @@ public class PdfService {
             document.add(table);
             document.close();
         } catch (DocumentException e) {
-            e.printStackTrace();
+            log.error("Erro ao gerar o PDF", e);
         }
 
         /*
@@ -342,7 +344,7 @@ public class PdfService {
 
                 headerTable.writeSelectedRows(0, -1, document.left(), document.getPageSize().getTop() - 20, cb);
 
-            } catch (DocumentException e) { e.printStackTrace(); }
+            } catch (DocumentException e) { log.error("Erro ao gerar o PDF", e); }
 
             // --- DESENHAR RODAPÉ ---
             PdfPTable footerTable = new PdfPTable(3);
@@ -364,7 +366,7 @@ public class PdfService {
                 footerTable.addCell(footerRight);
 
                 footerTable.writeSelectedRows(0, -1, document.left(), document.bottom() - 10, cb);
-            } catch (DocumentException e) { e.printStackTrace(); }
+            } catch (DocumentException e) { log.error("Erro ao gerar o PDF", e); }
         }
     }
 }

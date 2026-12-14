@@ -18,7 +18,11 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -72,7 +76,8 @@ public class SecurityConfig {
      * @throws Exception Em caso de erro na configuração das rotas de segurança.
      */
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(HttpSecurity http, SessionRegistry sessionRegistry,
+                                           LoginAttemptService loginAttempts) throws Exception {
         /*
          * Acesso público somente aos arquivos estáticos de áudio (/sounds/**). Todo o resto exige autenticação.
          * (Não há console H2 em runtime: o H2 é dependência apenas de teste, então não existe rota liberada para ele.)
@@ -98,6 +103,20 @@ public class SecurityConfig {
         http.addFilterBefore(new EagerSecurityHeadersFilter(), HeaderWriterFilter.class);
 
         /*
+         * Força bruta: IPs com muitas falhas não conseguem nem enviar o formulário de login.
+         */
+        http.addFilterBefore(new LoginThrottleFilter(loginAttempts), UsernamePasswordAuthenticationFilter.class);
+
+        /*
+         * Registro de sessões (sem limite por usuário): permite encerrar as sessões de quem foi desativado,
+         * excluído ou teve a senha redefinida (UserSessionService). Sessão expirada volta ao login.
+         */
+        http.sessionManagement(session -> session.sessionConcurrency(concurrency -> concurrency
+                .maximumSessions(-1)
+                .sessionRegistry(sessionRegistry)
+                .expiredUrl("/login")));
+
+        /*
          * Mágica do Vaadin: Integra o Vaadin ao Spring Security avisando qual
          * será a página de visualização oficial para a realização de login (LoginView.class).
          * Essa configuração configura implicitamente o restante do tráfego para exigir autenticação.
@@ -119,7 +138,7 @@ public class SecurityConfig {
      * @return A implementação funcional de {@link UserDetailsService} contendo a lógica de busca.
      */
     @Bean
-    public UserDetailsService userDetailsService(UserRepository userRepository) {
+    public UserDetailsService userDetailsService(UserRepository userRepository, LoginAttemptService loginAttempts) {
         /*
          * Retorna uma função lambda que pesquisa o usuário pelo nome de login.
          * Mapeia a entidade do domínio para o objeto de User do Spring Security.
@@ -133,8 +152,21 @@ public class SecurityConfig {
                         .password(u.getPassword())
                         .authorities("ROLE_USER") // o acesso real vem do perfil (AccessService); aqui basta estar autenticado
                         .disabled(!u.isActive())
+                        .accountLocked(loginAttempts.isUsernameLocked(u.getUsername()))
                         .build())
                 .orElseThrow(() -> new UsernameNotFoundException("Usuário não encontrado ou desativado."));
+    }
+
+    /** Registro das sessões autenticadas (base do {@link UserSessionService}). */
+    @Bean
+    public SessionRegistry sessionRegistry() {
+        return new SessionRegistryImpl();
+    }
+
+    /** Publica o fim das sessões HTTP para o registro não acumular sessões já encerradas. */
+    @Bean
+    public HttpSessionEventPublisher httpSessionEventPublisher() {
+        return new HttpSessionEventPublisher();
     }
 
     /**

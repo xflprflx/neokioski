@@ -32,6 +32,9 @@ Nome de template, etapa, SLA e justificativas são **texto livre de usuários**.
 - **Troca obrigatória** (`must_change_password`): senha definida por um administrador (cadastro, edição ou "Gerar Senha")
   e o super administrador inicial (`AdminBootstrap`) forçam a tela `/trocar-senha` no próximo acesso; nada mais abre até
   a troca (`AccessRouteGuard`). A senha temporária tem 14 caracteres.
+- **Própria senha** só pelo botão "Senha" do topo (`/trocar-senha`, confere a senha atual). No cadastro de usuários o
+  campo Senha e o "Gerar Senha" somem na própria conta e o `UserService` recusa: redefinir senha encerra as sessões do
+  alvo e derrubaria a sessão em uso ("Invalid JSON response").
 - **Sem usuários nas migrations**: a V1 não semeia mais contas (antes criava `flpmcd`, `rbnmcd`, `mrnbdn`, cujos hashes
   BCrypt continuam no histórico do git; não reutilize essas senhas). Banco novo = nenhum usuário; o primeiro acesso vem
   do `AdminBootstrap` (seção abaixo). `import.sql` (morto: com `ddl-auto: validate` o Hibernate não o executa) foi removido.

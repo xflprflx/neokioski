@@ -71,6 +71,12 @@ jobs:
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
               -u ${{ github.actor }} --password-stdin
 
+            # Primeiro super administrador (só usado se o banco não tiver nenhum; ver AdminBootstrap).
+            # Entre aspas simples para que $ e outros símbolos da senha não sejam interpretados pelo shell:
+            # a senha não pode conter aspas simples ('). Secrets ausentes viram vazio e são ignorados.
+            export ADMIN_BOOTSTRAP_USERNAME='${{ secrets.ADMIN_BOOTSTRAP_USERNAME }}'
+            export ADMIN_BOOTSTRAP_PASSWORD='${{ secrets.ADMIN_BOOTSTRAP_PASSWORD }}'
+
             docker compose pull app
             docker compose up -d --no-build
 

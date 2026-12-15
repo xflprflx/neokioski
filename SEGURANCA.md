@@ -30,11 +30,11 @@ Nome de template, etapa, SLA e justificativas são **texto livre de usuários**.
 - **Política única** (`PasswordPolicy`): 10 a 72 bytes, com maiúscula, minúscula, número e símbolo (qualquer caractere
   não alfanumérico), sem conter o nome de usuário. Vale na interface e **no servidor** (`UserService`).
 - **Troca obrigatória** (`must_change_password`): senha definida por um administrador (cadastro, edição ou "Gerar Senha")
-  e as 3 contas semeadas pela V1 forçam a tela `/trocar-senha` no próximo acesso; nada mais abre até a troca
-  (`AccessRouteGuard`). A senha temporária tem 14 caracteres.
-- **Contas semeadas pela V1** (`flpmcd`, `rbnmcd`, `mrnbdn`): os hashes BCrypt estão no histórico do git. A V39 só força a
-  troca no próximo login; **não** invalida os hashes para não trancar o único administrador. Se o repositório for
-  ou puder vir a ser público, troque essas senhas agora (o hash antigo continua no histórico).
+  e o super administrador inicial (`AdminBootstrap`) forçam a tela `/trocar-senha` no próximo acesso; nada mais abre até
+  a troca (`AccessRouteGuard`). A senha temporária tem 14 caracteres.
+- **Sem usuários nas migrations**: a V1 não semeia mais contas (antes criava `flpmcd`, `rbnmcd`, `mrnbdn`, cujos hashes
+  BCrypt continuam no histórico do git; não reutilize essas senhas). Banco novo = nenhum usuário; o primeiro acesso vem
+  do `AdminBootstrap` (seção abaixo). `import.sql` (morto: com `ddl-auto: validate` o Hibernate não o executa) foi removido.
 - **Força bruta** (`LoginAttemptService`): 5 falhas em 15 min bloqueiam o usuário por 15 min (nem a senha correta entra);
   20 falhas de um IP bloqueiam o envio do formulário desse IP. Mesma mensagem genérica para usuário inexistente.
   O estado é em memória (reiniciar zera; com várias instâncias cada uma conta separado). Redefinir a senha desbloqueia.
@@ -80,8 +80,33 @@ ALTER DEFAULT PRIVILEGES FOR ROLE migracao IN SCHEMA public GRANT USAGE, SELECT 
 3. No `docker-compose.yml` **da VPS**, no serviço `app`, acrescente `SPRING_FLYWAY_USER=migracao` e
    `SPRING_FLYWAY_PASSWORD=...` (variáveis nativas do Spring Boot). Testado: a aplicação continua lendo/gravando e perde o DDL.
 
+## Super administrador inicial (`AdminBootstrap`)
+Ao subir, se **não existir nenhum super administrador ativo** (perfil de sistema "Administrador", criado pela V37), a
+aplicação cria um a partir de `NEOKIOSKI_BOOTSTRAP_ADMIN_USERNAME` / `NEOKIOSKI_BOOTSTRAP_ADMIN_PASSWORD` (nome opcional em
+`NEOKIOSKI_BOOTSTRAP_ADMIN_NAME`, padrão "Administrador"), com troca de senha obrigatória. Se já existir um, as variáveis
+são ignoradas: trocar o secret **não** altera senha de ninguém. Senha fora da política, login já ocupado ou variáveis
+ausentes geram só log de erro/aviso (a aplicação sobe mesmo assim; procure `AdminBootstrap` em `docker logs neokioski_app`).
+
+Em produção os valores vêm dos secrets do GitHub `ADMIN_BOOTSTRAP_USERNAME` e `ADMIN_BOOTSTRAP_PASSWORD`: o `deploy.yml`
+os exporta na VPS e o `docker-compose.yml` repassa ao container. A senha **não pode conter aspas simples (`'`)**. Depois do
+primeiro login, os secrets podem ser apagados.
+
+## Zerar o banco de produção
+Apaga tudo (tarefas, chat, templates, usuários). O banco recriado tem só: perfis Administrador/Comercial/Logística, o
+modelo do Relatório Loja (V26) e o super administrador dos secrets.
+
+1. Secrets `ADMIN_BOOTSTRAP_USERNAME`/`ADMIN_BOOTSTRAP_PASSWORD` no GitHub, e o `docker-compose.yml` da VPS com as duas
+   linhas `NEOKIOSKI_BOOTSTRAP_ADMIN_*` no serviço `app`.
+2. Backup: `docker exec neokioski_db pg_dumpall -U postgres > ~/backup-neokioski-$(date +%Y%m%d).sql`.
+3. `docker compose stop app`, `docker compose rm -sf db`, `docker volume rm <projeto>_postgres_data` (nome exato em
+   `docker volume ls`), `docker compose up -d db` (o `init-db.sh` roda de novo e recria o usuário da aplicação).
+4. Deploy (push na `main`): a aplicação aplica V1..V39 no banco vazio e cria o super administrador.
+
+A V1 foi editada (sem os inserts): um banco que já tinha a V1 antiga **não sobe** com a imagem nova (checksum do Flyway
+diferente). Todo banco existente, inclusive de desenvolvimento, precisa ser zerado.
+
 ## Deploy: o que a imagem recebe
 O pipeline só faz `docker compose pull app` e sobe o container: **o `docker-compose.yml` e o `nginx/default.conf` da VPS não
 são atualizados pelo deploy**. Por isso o `application-prod.yml` só pode usar as variáveis que o compose **já instalado**
-passa ao container (`SPRING_DATASOURCE_*`, `APP_PROFILE`, `TZ`). `ProdConfigPlaceholdersTest` falha se um placeholder novo
+passa ao container (`SPRING_DATASOURCE_*`, `APP_PROFILE`, `TZ`; `NEOKIOSKI_BOOTSTRAP_ADMIN_*` é lido pelo código com padrão vazio). `ProdConfigPlaceholdersTest` falha se um placeholder novo
 depender de outra variável. Mudanças em compose/nginx precisam ser copiadas para a VPS manualmente.

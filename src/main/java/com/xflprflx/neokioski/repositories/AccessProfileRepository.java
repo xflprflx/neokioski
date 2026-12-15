@@ -12,6 +12,9 @@ public interface AccessProfileRepository extends JpaRepository<AccessProfile, Lo
 
     Optional<AccessProfile> findByNameIgnoreCase(String name);
 
+    /** Perfil de sistema (super administrador) criado pela V37; o mais antigo, se houver mais de um. */
+    Optional<AccessProfile> findFirstBySystemProfileTrueOrderByIdAsc();
+
     @Query("SELECT COUNT(u) FROM User u WHERE u.profile.id = :profileId AND u.deleted = false")
     long countUsersByProfile(@org.springframework.data.repository.query.Param("profileId") Long profileId);
 }

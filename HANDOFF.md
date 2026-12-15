@@ -53,6 +53,13 @@ Ambiente desta sessão (efêmero, pode não existir): JDK 25 foi instalado com `
 - **Consequência**: com a imagem nova, banco que tem a V1 antiga não sobe (checksum). Produção precisa ser zerada no
   mesmo momento do deploy (ordem em `SEGURANCA.md`). NV: o reset real na VPS.
 
+- PR #66 mergeado; deploy #25 falhou com `permission denied for schema public` (usuário do app sem CREATE no banco
+  recriado; provável `MIGRATION_DB_USER` no `.env` da VPS, NV). Correção passada ao usuário: `GRANT USAGE, CREATE ON
+  SCHEMA public` no `neokioski_prod`; depois o app subiu e o admin foi criado. **Armadilha**: recriar o volume exige
+  conferir esse GRANT.
+- Bug achado em produção: "Gerar Senha" na própria conta derrubava a sessão ("Invalid JSON response"). Corrigido: UI
+  esconde senha/Gerar Senha na própria conta e `UserService.requireNotSelf` recusa. Verificado no navegador local.
+
 ## 6. Tarefa em andamento
 Último pedido de trabalho: acompanhar o deploy depois do merge do #57. Concluído: #23 passou. **Próximo passo concreto**: (1) avisar o usuário que o #23 passou; (2) pedir/checar que o site responde e que o login funciona; (3) lembrar de copiar `nginx/default.conf` para a VPS. Depois disso, o usuário escolhe a prioridade da seção 10 (ele ainda não escolheu).
 

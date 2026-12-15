@@ -87,6 +87,7 @@ public class UserListView extends VerticalLayout {
     private void configureForm() {
         form = new UserForm();
         form.setWritable(canWrite);
+        form.setCurrentUserId(securityService.getAuthenticatedInternalUser().map(User::getId).orElse(null));
         form.setProfiles(securityService.getAuthenticatedInternalUser()
                 .map(accessService::assignableProfiles).orElse(java.util.List.of()));
         form.setWidth("25em");
@@ -144,7 +145,11 @@ public class UserListView extends VerticalLayout {
      * métodx ou construtor responsável por inicializar componentes visuais, vincular dados (binder) ou tratar eventos de UI.
      */
     private void resetPassword(UserForm.ResetPasswordEvent event) {
-        String tempPass = service.generateTemporaryPassword(event.getUser().getId());
+        String[] generated = new String[1];
+        if (!runGuarded(() -> generated[0] = service.generateTemporaryPassword(event.getUser().getId()))) {
+            return;
+        }
+        String tempPass = generated[0];
         
         Dialog dialog = new Dialog();
         dialog.setHeaderTitle("Senha Temporária Gerada");

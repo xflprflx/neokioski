@@ -156,6 +156,13 @@ public class UserForm extends FormLayout {
 
     private boolean writable = true;
 
+    /** Id de quem está logado: na própria conta a senha não é redefinida por aqui (ver {@code UserService}). */
+    private Long currentUserId;
+
+    public void setCurrentUserId(Long currentUserId) {
+        this.currentUserId = currentUserId;
+    }
+
     public void setUser(User user) {
         if (user != null && user.getProfile() != null && !availableProfiles.contains(user.getProfile())) {
             java.util.List<com.xflprflx.neokioski.models.access.AccessProfile> items = new java.util.ArrayList<>(availableProfiles);
@@ -191,6 +198,12 @@ public class UserForm extends FormLayout {
             delete.setVisible(false);
             restore.setVisible(false);
             anonymize.setVisible(false);
+        }
+        boolean self = user != null && user.getId() != null && user.getId().equals(currentUserId);
+        password.setVisible(!self);
+        if (self) {
+            // A própria senha é trocada pelo botão "Senha" do topo, que não encerra a sessão em uso.
+            resetPassword.setVisible(false);
         }
         if (!writable) {
             binder.setReadOnly(true);

@@ -145,6 +145,7 @@ public class UserService {
              * Avalia uma condição (if) para desvio de fluxo da lógica principal.
              */
             if (!user.getPassword().startsWith("$2a$") && !user.getPassword().startsWith("$2b$") && !user.getPassword().startsWith("$2y$")) {
+                requireNotSelf(user.getId());
                 // A senha foi definida por quem administra (ele a conhece): vale a política e o usuário deverá trocá-la.
                 PasswordPolicy.require(user.getPassword(), user.getUsername());
                 user.setPassword(passwordEncoder.encode(user.getPassword()));
@@ -166,6 +167,31 @@ public class UserService {
      * Regras anti-escalada na troca de perfil: o ator só atribui perfis que ele mesmo pode delegar, não altera
      * o próprio perfil e o último super administrador ativo não pode ser rebaixado nem desativado.
      */
+    /** Mensagem para quem tenta redefinir a própria senha pelo cadastro de usuários. */
+    public static final String SELF_PASSWORD_MESSAGE =
+            "Para trocar a sua própria senha, use o botão \"Senha\" no topo da tela.";
+
+    /**
+     * Impede que um administrador redefina a própria senha pelo cadastro (campo Senha ou "Gerar Senha").
+     *
+     * <p>Por quê: redefinir senha encerra todas as sessões do usuário afetado; sendo o próprio, a sessão em uso morre no
+     * meio da requisição e o Vaadin recebe a página de login no lugar do JSON ("Invalid JSON response"). Além disso a
+     * conta ficaria com troca obrigatória de uma senha que ele mesmo acabou de definir. A troca da própria senha tem
+     * caminho próprio ({@code ChangePasswordView}), que confere a senha atual e não derruba a sessão.
+     *
+     * @param userId usuário alvo; {@code null} (cadastro novo) nunca é o próprio.
+     */
+    private void requireNotSelf(Long userId) {
+        if (userId == null || accessService == null) {
+            return;
+        }
+        accessService.currentUser()
+                .filter(actor -> userId.equals(actor.getId()))
+                .ifPresent(actor -> {
+                    throw new AccessRuleException(SELF_PASSWORD_MESSAGE);
+                });
+    }
+
     private void validateProfileChange(User user) {
         boolean isExisting = user.getId() != null;
         com.xflprflx.neokioski.models.access.AccessProfile oldProfile = isExisting
@@ -313,6 +339,7 @@ public class UserService {
      */
     @PreAuthorize("@accessService.canWrite('USERS')")
     public String generateTemporaryPassword(Long userId) {
+        requireNotSelf(userId);
         String upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         String lower = "abcdefghijklmnopqrstuvwxyz";
         String digits = "0123456789";

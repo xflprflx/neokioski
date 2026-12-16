@@ -454,10 +454,9 @@ public class TaskService {
             // Se já foi autorizado ou rejeitado, o código segue o fluxo normal abaixo para encontrar os próximos passos do workflow
         }
 
-        // Identificar passos que são destinos de alguma transição (restritos)
-        // #fix - Passos globais não devem restringir pontos de entrada
+        // Identificar passos que são destinos de alguma transição (restritos). Inclui as próximas etapas de etapas
+        // globais: uma etapa listada só por uma global aparece depois dela, e não sempre (mesma regra da prévia do editor).
         Set<Long> restrictedStepIds = allRels.stream()
-                .filter(r -> !r.isGlobal())
                 .flatMap(r -> r.getAllowedNextSteps().stream())
                 .map(TaskStepDefinition::getId)
                 .collect(Collectors.toSet());

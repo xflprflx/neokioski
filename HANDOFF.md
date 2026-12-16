@@ -68,6 +68,11 @@ Ambiente desta sessão (efêmero, pode não existir): JDK 25 foi instalado com `
   rótulo duplicado bloqueado, e `getAllowedNextSteps` acha a etapa atual pelo rótulo se o id sumiu do template.
   Templates já afetados em produção precisam ser religados à mão. NV: servidor não valida a etapa executada.
 
+- Regra mudada a pedido do usuário: etapa listada em "Próximas Etapas Permitidas" de uma etapa **global** também é
+  de destino (só aparece depois dela). Antes o `TaskService` ignorava a lista das globais (`#fix` antigo sem motivo
+  registrado), enquanto a prévia do editor já as considerava. Editor avisa ao salvar se nenhuma etapa comum fica na
+  abertura (template sem autorização). Verificado no chat local (PAUSAR global → RETOMAR).
+
 ## 6. Tarefa em andamento
 Último pedido de trabalho: acompanhar o deploy depois do merge do #57. Concluído: #23 passou. **Próximo passo concreto**: (1) avisar o usuário que o #23 passou; (2) pedir/checar que o site responde e que o login funciona; (3) lembrar de copiar `nginx/default.conf` para a VPS. Depois disso, o usuário escolhe a prioridade da seção 10 (ele ainda não escolheu).
 

@@ -197,6 +197,31 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("getAllowedNextSteps - etapa listada por uma etapa global só aparece depois dela")
+    void getAllowedNextSteps_targetOfGlobalOnlyAfterGlobal() {
+        // Given: SEPARAR e CANCELAR comuns; PAUSAR global -> RETOMAR
+        TaskTemplate template = new TaskTemplate();
+        TaskStepDefinition separar = buildStep(1L, "SEPARAR");
+        TaskStepDefinition cancelar = buildStep(2L, "CANCELAR");
+        TaskStepDefinition pausar = buildStep(3L, "PAUSAR");
+        TaskStepDefinition retomar = buildStep(4L, "RETOMAR");
+        TemplateStepRelation relPausar = buildRelation(pausar, false);
+        relPausar.setGlobal(true);
+        relPausar.getAllowedNextSteps().add(retomar);
+        template.getTemplateStepRelation().addAll(List.of(buildRelation(separar, false), buildRelation(cancelar, false),
+                relPausar, buildRelation(retomar, false)));
+        Task task = buildTaskWithTemplate(template);
+
+        // When / Then: na abertura e depois de SEPARAR (sem próximas), RETOMAR não aparece
+        assertEquals(List.of(separar, cancelar, pausar), taskService.getAllowedNextSteps(task));
+        task.setCurrentStep(separar);
+        assertEquals(List.of(cancelar, pausar), taskService.getAllowedNextSteps(task));
+        // Depois de PAUSAR: só RETOMAR
+        task.setCurrentStep(pausar);
+        assertEquals(List.of(retomar), taskService.getAllowedNextSteps(task));
+    }
+
+    @Test
     @DisplayName("getAllowedNextSteps - tarefa parada numa etapa excluída e recriada com o mesmo nome segue o fluxo dela")
     void getAllowedNextSteps_recreatedCurrentStepFoundByLabel() {
         // Given: a tarefa está em CONFERIR (id 2, antiga); o template tem CONFERIR recriada (id 5) -> ENTREGUE

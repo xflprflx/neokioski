@@ -53,14 +53,34 @@ class StepFlowUtilsTest {
     }
 
     @Test
-    @DisplayName("Ligações feitas por etapa global e para rótulos inexistentes não restringem")
-    void globalAndDanglingLinksDoNotRestrict() {
-        // Given: G (global) aponta para B; A aponta para um rótulo que não existe mais
-        List<StepLink> steps = List.of(step("A", "SUMIU"), step("B"), new StepLink("G", true, List.of("B")));
+    @DisplayName("Etapa listada por uma etapa global não é de entrada")
+    void globalLinkRestricts() {
+        // Given: G (global) aponta para B
+        List<StepLink> steps = List.of(step("A"), step("B"), new StepLink("G", true, List.of("B")));
 
         // When / Then
+        assertTrue(StepFlowUtils.usesFlow(steps));
+        assertEquals(Set.of("A"), StepFlowUtils.entryLabels(steps));
+    }
+
+    @Test
+    @DisplayName("Ligação para rótulo inexistente não restringe")
+    void danglingLinkDoesNotRestrict() {
+        List<StepLink> steps = List.of(step("A", "SUMIU"), step("B"));
         assertFalse(StepFlowUtils.usesFlow(steps));
         assertEquals(Set.of("A", "B"), StepFlowUtils.entryLabels(steps));
+    }
+
+    @Test
+    @DisplayName("Detecta template em que nenhuma etapa não global aparece na abertura")
+    void detectsNoEntryStep() {
+        // Given: a global G lista A e B, as únicas etapas não globais
+        List<StepLink> steps = List.of(step("A"), step("B"), new StepLink("G", true, List.of("A", "B")));
+
+        // When / Then
+        assertTrue(StepFlowUtils.noEntryStep(steps));
+        assertFalse(StepFlowUtils.noEntryStep(List.of(new StepLink("G", true, List.of()))));
+        assertFalse(StepFlowUtils.noEntryStep(List.of(step("A"), new StepLink("G", true, List.of("B")))));
     }
 
     @Test

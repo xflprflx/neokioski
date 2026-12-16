@@ -2567,15 +2567,29 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
     }
 
     /**
-     * Ao salvar um template existente, avisa se alguma etapa passará a aparecer na abertura das tarefas.
+     * Antes de salvar, avisa sobre mudanças no que aparece na abertura das tarefas.
      *
-     * @return {@code true} se abriu o aviso (o salvar continua só se a pessoa confirmar).
+     * <ul>
+     *   <li>Nenhuma etapa não global de entrada (ex.: uma etapa global lista todas as outras): a tarefa abriria só
+     *   com as globais. Vale também para template novo; não se aplica a templates com autorização, que abrem com
+     *   AUTORIZADO/REJEITADO.</li>
+     *   <li>Template existente em que alguma etapa passa a aparecer na abertura (ex.: etapa apagada e recriada).</li>
+     * </ul>
+     *
+     * @return {@code true} se abriu um aviso (o salvar continua só se a pessoa confirmar).
      */
     private boolean confirmNewEntrySteps() {
+        List<StepFlowUtils.StepLink> links = stepLinks();
+        if (!requireSignature.getValue() && StepFlowUtils.noEntryStep(links)) {
+            openSaveWarning("Nenhuma etapa na abertura das tarefas",
+                    "Todas as etapas comuns são \"Próximas Etapas Permitidas\" de alguma outra etapa. Por isso, as novas "
+                    + "tarefas vão abrir só com as etapas globais. Se não é isso, desmarque a primeira etapa do fluxo "
+                    + "nas \"Próximas Etapas Permitidas\" das outras etapas.");
+            return true;
+        }
         if (editingTemplateId == null) {
             return false;
         }
-        List<StepFlowUtils.StepLink> links = stepLinks();
         if (!initialUsesFlow && !StepFlowUtils.usesFlow(links)) {
             return false; // template livre antes e depois: toda etapa já aparecia na abertura
         }
@@ -2584,21 +2598,26 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
         if (newEntries.isEmpty()) {
             return false;
         }
-
-        com.vaadin.flow.component.confirmdialog.ConfirmDialog dialog = new com.vaadin.flow.component.confirmdialog.ConfirmDialog();
-        dialog.setHeader("Etapas que vão aparecer na abertura das tarefas");
         boolean one = newEntries.size() == 1;
-        dialog.setText("Nenhuma outra etapa leva a " + String.join(", ", newEntries) + ". Por isso, "
+        openSaveWarning("Etapas que vão aparecer na abertura das tarefas",
+                "Nenhuma outra etapa leva a " + String.join(", ", newEntries) + ". Por isso, "
                 + (one ? "ela vai" : "elas vão") + " aparecer já na abertura das novas tarefas. Se "
                 + (one ? "deve" : "devem") + " vir depois de outra etapa, " + (one ? "marque-a" : "marque-as")
                 + " em \"Próximas Etapas Permitidas\" da etapa anterior.");
+        return true;
+    }
+
+    /** Aviso do salvar: "Revisar" volta ao fluxo sem salvar; "Salvar mesmo assim" salva sem novos avisos. */
+    private void openSaveWarning(String header, String text) {
+        com.vaadin.flow.component.confirmdialog.ConfirmDialog dialog = new com.vaadin.flow.component.confirmdialog.ConfirmDialog();
+        dialog.setHeader(header);
+        dialog.setText(text);
         dialog.setCancelable(true);
         dialog.setCancelText("Revisar");
         dialog.addCancelListener(ev -> tabs.setSelectedTab(workflowTab));
         dialog.setConfirmText("Salvar mesmo assim");
         dialog.addConfirmListener(ev -> saveTemplate(true));
         dialog.open();
-        return true;
     }
 
     /**

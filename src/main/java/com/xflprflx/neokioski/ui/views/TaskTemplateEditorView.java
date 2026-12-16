@@ -1,5 +1,7 @@
 package com.xflprflx.neokioski.ui.views;
 
+import com.xflprflx.neokioski.utils.StepFlowUtils;
+
 import jakarta.annotation.security.PermitAll;
 import com.xflprflx.neokioski.security.RequiresAccess;
 import com.xflprflx.neokioski.models.enums.AccessResource;
@@ -62,6 +64,14 @@ import java.util.stream.Collectors;
 public class TaskTemplateEditorView extends VerticalLayout implements HasUrlParameter<Long> {
 
     private Long editingTemplateId = null;
+
+    /**
+     * Etapas de entrada do template como estava no banco ao abrir o editor, e se ele já restringia a ordem. Usadas no
+     * salvar para avisar quando uma etapa passaria a aparecer na abertura das tarefas sem que isso fique evidente
+     * (ex.: etapa apagada e recriada com o mesmo nome, que perde as ligações que apontavam para ela).
+     */
+    private Set<String> initialEntryLabels = Set.of();
+    private boolean initialUsesFlow = false;
 
     // UI Top Components
     private TextField nameField = new TextField("Nome do Template");
@@ -1097,11 +1107,7 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
 
                 Button deleteBtn = new Button(VaadinIcon.TRASH.create());
                 deleteBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY, ButtonVariant.LUMO_ERROR);
-                deleteBtn.addClickListener(e -> {
-                    steps.remove(item);
-                    stepsGrid.getDataProvider().refreshAll();
-                    updateCardsPreview();
-                });
+                deleteBtn.addClickListener(e -> confirmStepRemoval(item));
                 /*
                  * Retorna o componente renderizado ou o valor da operação atual.
                  */
@@ -1358,8 +1364,21 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
                 Notification.show("Rótulo e Tema são obrigatórios");
                 return;
             }
+            String newLabel = labelField.getValue().trim();
+            boolean duplicated = steps.stream()
+                    .anyMatch(s -> s != existingDto && s.label != null && s.label.equalsIgnoreCase(newLabel));
+            if (duplicated) {
+                // As ligações entre etapas, alertas e SLAs são feitas pelo rótulo: dois iguais se confundiriam no salvar.
+                Notification.show("Já existe uma etapa chamada \"" + newLabel + "\" neste template.", 4000, Notification.Position.MIDDLE)
+                        .addThemeVariants(NotificationVariant.LUMO_ERROR);
+                return;
+            }
             StepDTO dto = existingDto != null ? existingDto : new StepDTO();
-            dto.label = labelField.getValue();
+            String oldLabel = dto.label;
+            dto.label = newLabel;
+            if (oldLabel != null && !oldLabel.equals(newLabel)) {
+                renameStepReferences(oldLabel, newLabel);
+            }
             dto.colorTheme = colorCombo.getValue();
             dto.isFinalizer = finalizerCheck.getValue();
             dto.countsAsCompletion = countsAsCompletionCheck.getValue();
@@ -2154,6 +2173,10 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
      * métodx ou construtor responsável por inicializar componentes visuais, vincular dados (binder) ou tratar eventos de UI.
      */
     private void saveTemplate() {
+        saveTemplate(false);
+    }
+
+    private void saveTemplate(boolean entryChangeConfirmed) {
         TaskTemplate t;
         /*
          * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
@@ -2456,15 +2479,132 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
         mentionMappings.removeIf(m -> selectedGroups.stream().noneMatch(sg -> sg.getId().equals(m.getGroup().getId())) || 
                                       placeholders.stream().noneMatch(p -> p.equalsIgnoreCase(m.getPlaceholder())));
 
+        if (!entryChangeConfirmed && confirmNewEntrySteps()) {
+            return;
+        }
+
         templateService.saveTemplate(t, fieldRelations, stepRelations, taskAlerts, taskSlas, mentionMappings);
         Notification.show("Template Salvo com Sucesso!");
         getUI().ifPresent(ui -> ui.navigate(TaskTemplateListView.class));
     }
 
-    @Override
+    /** Etapas do editor no formato das regras de fluxo ({@link StepFlowUtils}). */
+    private List<StepFlowUtils.StepLink> stepLinks() {
+        return steps.stream()
+                .map(s -> new StepFlowUtils.StepLink(s.label, s.isGlobal, s.allowedNextStepLabels))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Exclui a etapa; se outras etapas, alertas ou SLAs dependem dela, pede confirmação antes.
+     *
+     * <p>Por quê: as ligações são guardadas pelo rótulo e, ao salvar, as que apontam para uma etapa inexistente somem
+     * sem aviso. Recriar depois uma etapa com o mesmo nome não as restaura, e ela passa a aparecer logo na abertura das
+     * tarefas. Remover a ligação já aqui deixa o editor coerente com o que será salvo.
+     */
+    private void confirmStepRemoval(StepDTO item) {
+        List<String> referrers = StepFlowUtils.referrers(stepLinks(), item.label);
+        long alertsUsing = alerts.stream()
+                .filter(a -> item.label.equals(a.startStepLabel) || item.label.equals(a.targetStepLabel)).count();
+        long slasUsing = slas.stream()
+                .filter(sl -> item.label.equals(sl.sourceStepLabel) || item.label.equals(sl.targetStepLabel)).count();
+        if (referrers.isEmpty() && alertsUsing == 0 && slasUsing == 0) {
+            removeStep(item);
+            return;
+        }
+
+        com.vaadin.flow.component.confirmdialog.ConfirmDialog dialog = new com.vaadin.flow.component.confirmdialog.ConfirmDialog();
+        dialog.setHeader("Excluir a etapa \"" + item.label + "\"?");
+        VerticalLayout text = new VerticalLayout();
+        text.setPadding(false);
+        text.setSpacing(true);
+        if (!referrers.isEmpty()) {
+            text.add(new Span("É próxima etapa permitida de: " + String.join(", ", referrers)
+                    + ". Essa ligação será removida."));
+            text.add(new Span("Se você recriar a etapa depois, marque-a de novo em \"Próximas Etapas Permitidas\""
+                    + " dessas etapas; senão ela aparecerá já na abertura das tarefas."));
+        }
+        if (alertsUsing > 0 || slasUsing > 0) {
+            text.add(new Span("Também é usada em " + alertsUsing + " alerta(s) e " + slasUsing
+                    + " meta(s) de SLA, que precisam ser revisados."));
+        }
+        text.add(new Span("Tarefas paradas nesta etapa só continuam se você recriar uma etapa com o mesmo nome."));
+        dialog.setText(text);
+        dialog.setCancelable(true);
+        dialog.setCancelText("Cancelar");
+        dialog.setConfirmText("Excluir");
+        dialog.setConfirmButtonTheme("error primary");
+        dialog.addConfirmListener(ev -> removeStep(item));
+        dialog.open();
+    }
+
+    private void removeStep(StepDTO item) {
+        steps.remove(item);
+        steps.forEach(s -> {
+            if (s.allowedNextStepLabels != null) {
+                s.allowedNextStepLabels.remove(item.label);
+            }
+        });
+        stepsGrid.getDataProvider().refreshAll();
+        updateCardsPreview();
+    }
+
+    /** Ao renomear uma etapa, leva o novo rótulo às ligações, alertas e SLAs que usavam o antigo (são por rótulo). */
+    private void renameStepReferences(String oldLabel, String newLabel) {
+        for (StepDTO s : steps) {
+            if (s.allowedNextStepLabels != null) {
+                s.allowedNextStepLabels.replaceAll(l -> l.equals(oldLabel) ? newLabel : l);
+            }
+        }
+        for (AlertDTO a : alerts) {
+            if (oldLabel.equals(a.startStepLabel)) a.startStepLabel = newLabel;
+            if (oldLabel.equals(a.targetStepLabel)) a.targetStepLabel = newLabel;
+        }
+        for (SlaDTO sl : slas) {
+            if (oldLabel.equals(sl.sourceStepLabel)) sl.sourceStepLabel = newLabel;
+            if (oldLabel.equals(sl.targetStepLabel)) sl.targetStepLabel = newLabel;
+        }
+    }
+
+    /**
+     * Ao salvar um template existente, avisa se alguma etapa passará a aparecer na abertura das tarefas.
+     *
+     * @return {@code true} se abriu o aviso (o salvar continua só se a pessoa confirmar).
+     */
+    private boolean confirmNewEntrySteps() {
+        if (editingTemplateId == null) {
+            return false;
+        }
+        List<StepFlowUtils.StepLink> links = stepLinks();
+        if (!initialUsesFlow && !StepFlowUtils.usesFlow(links)) {
+            return false; // template livre antes e depois: toda etapa já aparecia na abertura
+        }
+        Set<String> newEntries = new java.util.LinkedHashSet<>(StepFlowUtils.entryLabels(links));
+        newEntries.removeAll(initialEntryLabels);
+        if (newEntries.isEmpty()) {
+            return false;
+        }
+
+        com.vaadin.flow.component.confirmdialog.ConfirmDialog dialog = new com.vaadin.flow.component.confirmdialog.ConfirmDialog();
+        dialog.setHeader("Etapas que vão aparecer na abertura das tarefas");
+        boolean one = newEntries.size() == 1;
+        dialog.setText("Nenhuma outra etapa leva a " + String.join(", ", newEntries) + ". Por isso, "
+                + (one ? "ela vai" : "elas vão") + " aparecer já na abertura das novas tarefas. Se "
+                + (one ? "deve" : "devem") + " vir depois de outra etapa, " + (one ? "marque-a" : "marque-as")
+                + " em \"Próximas Etapas Permitidas\" da etapa anterior.");
+        dialog.setCancelable(true);
+        dialog.setCancelText("Revisar");
+        dialog.addCancelListener(ev -> tabs.setSelectedTab(workflowTab));
+        dialog.setConfirmText("Salvar mesmo assim");
+        dialog.addConfirmListener(ev -> saveTemplate(true));
+        dialog.open();
+        return true;
+    }
+
     /**
      * métodx ou construtor responsável por inicializar componentes visuais, vincular dados (binder) ou tratar eventos de UI.
      */
+    @Override
     public void setParameter(BeforeEvent event, @OptionalParameter Long parameter) {
         /*
          * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
@@ -2551,6 +2691,8 @@ public class TaskTemplateEditorView extends VerticalLayout implements HasUrlPara
                     steps.add(dto);
                 }
                 stepsGrid.getDataProvider().refreshAll();
+                initialEntryLabels = StepFlowUtils.entryLabels(stepLinks());
+                initialUsesFlow = StepFlowUtils.usesFlow(stepLinks());
                 
                 alerts.clear();
                 /*

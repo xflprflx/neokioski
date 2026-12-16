@@ -178,6 +178,62 @@ class TaskServiceTest {
     }
 
     @Test
+    @DisplayName("getAllowedNextSteps - etapa de destino só aparece depois da etapa que a lista")
+    void getAllowedNextSteps_targetOnlyAfterSource() {
+        // Given: SEPARAR -> CONFERIR; CANCELAR solta
+        TaskTemplate template = new TaskTemplate();
+        TaskStepDefinition separar = buildStep(1L, "SEPARAR");
+        TaskStepDefinition conferir = buildStep(2L, "CONFERIR");
+        TaskStepDefinition cancelar = buildStep(3L, "CANCELAR");
+        TemplateStepRelation relSeparar = buildRelation(separar, false);
+        relSeparar.getAllowedNextSteps().add(conferir);
+        template.getTemplateStepRelation().addAll(List.of(relSeparar, buildRelation(conferir, false), buildRelation(cancelar, false)));
+        Task task = buildTaskWithTemplate(template);
+
+        // When / Then: na abertura não aparece; depois de SEPARAR, só ela
+        assertEquals(List.of(separar, cancelar), taskService.getAllowedNextSteps(task));
+        task.setCurrentStep(separar);
+        assertEquals(List.of(conferir), taskService.getAllowedNextSteps(task));
+    }
+
+    @Test
+    @DisplayName("getAllowedNextSteps - tarefa parada numa etapa excluída e recriada com o mesmo nome segue o fluxo dela")
+    void getAllowedNextSteps_recreatedCurrentStepFoundByLabel() {
+        // Given: a tarefa está em CONFERIR (id 2, antiga); o template tem CONFERIR recriada (id 5) -> ENTREGUE
+        TaskTemplate template = new TaskTemplate();
+        TaskStepDefinition oldConferir = buildStep(2L, "CONFERIR");
+        TaskStepDefinition newConferir = buildStep(5L, "CONFERIR");
+        TaskStepDefinition entregue = buildStep(4L, "ENTREGUE");
+        TemplateStepRelation relConferir = buildRelation(newConferir, false);
+        relConferir.getAllowedNextSteps().add(entregue);
+        template.getTemplateStepRelation().addAll(List.of(relConferir, buildRelation(entregue, true)));
+        Task task = buildTaskWithTemplate(template);
+        task.setCurrentStep(oldConferir);
+
+        // When
+        List<TaskStepDefinition> allowed = taskService.getAllowedNextSteps(task);
+
+        // Then: antes ficava vazia (só globais); agora oferece ENTREGUE
+        assertEquals(List.of(entregue), allowed);
+    }
+
+    @Test
+    @DisplayName("getAllowedNextSteps - etapa recriada sem próximas definidas não oferece ela mesma")
+    void getAllowedNextSteps_recreatedCurrentStepNotOfferedAgain() {
+        // Given: tarefa em A (id 1, antiga); template com A recriada (id 7, sem próximas) e B
+        TaskTemplate template = new TaskTemplate();
+        TaskStepDefinition oldA = buildStep(1L, "A");
+        TaskStepDefinition newA = buildStep(7L, "A");
+        TaskStepDefinition b = buildStep(2L, "B");
+        template.getTemplateStepRelation().addAll(List.of(buildRelation(newA, false), buildRelation(b, false)));
+        Task task = buildTaskWithTemplate(template);
+        task.setCurrentStep(oldA);
+
+        // When / Then
+        assertEquals(List.of(b), taskService.getAllowedNextSteps(task));
+    }
+
+    @Test
     @DisplayName("broadcast - deve notificar ouvintes")
     void broadcast_notifiesListeners() {
         Task task = new Task();
@@ -213,6 +269,12 @@ class TaskServiceTest {
         TaskStepDefinition step = new TaskStepDefinition();
         step.setId(id);
         step.setLabel("Step " + id);
+        return step;
+    }
+
+    private TaskStepDefinition buildStep(Long id, String label) {
+        TaskStepDefinition step = buildStep(id);
+        step.setLabel(label);
         return step;
     }
 

@@ -491,6 +491,15 @@ public class TaskService {
         Optional<TemplateStepRelation> currentRelOpt = allRels.stream()
                 .filter(r -> r.getTaskStepDefinition().getId().equals(task.getCurrentStep().getId()))
                 .findFirst();
+        if (currentRelOpt.isEmpty() && task.getCurrentStep().getLabel() != null) {
+            // A etapa atual foi excluída do template e recriada com o mesmo nome (nova definição, novo id): segue o fluxo
+            // pela etapa recriada, como já faz executeStep ao decidir se a etapa é finalizadora. Sem isso a tarefa
+            // ficaria só com as etapas globais, sem como avançar.
+            String currentLabel = task.getCurrentStep().getLabel();
+            currentRelOpt = allRels.stream()
+                    .filter(r -> currentLabel.equals(r.getTaskStepDefinition().getLabel()))
+                    .findFirst();
+        }
 
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.
@@ -498,6 +507,9 @@ public class TaskService {
         if (currentRelOpt.isPresent()) {
             TemplateStepRelation rel = currentRelOpt.get();
             java.util.Collection<TaskStepDefinition> nextSteps = rel.getAllowedNextSteps();
+            // A etapa atual pode ter dois ids (o gravado na tarefa e o da etapa recriada): nenhum deles é oferecido de novo.
+            // HashSet e não Set.of: no caso comum os dois ids são o mesmo, e Set.of recusa elementos repetidos.
+            Set<Long> currentIds = new HashSet<>(List.of(task.getCurrentStep().getId(), rel.getTaskStepDefinition().getId()));
             
             List<TaskStepDefinition> result;
             /*
@@ -506,7 +518,7 @@ public class TaskService {
             if (nextSteps.isEmpty()) {
                 result = allRels.stream()
                         .map(TemplateStepRelation::getTaskStepDefinition)
-                        .filter(s -> !s.getId().equals(task.getCurrentStep().getId()))
+                        .filter(s -> !currentIds.contains(s.getId()))
                         .filter(s -> !restrictedStepIds.contains(s.getId()))
                         .collect(Collectors.toList());
             } else {
@@ -531,7 +543,7 @@ public class TaskService {
                 /*
                  * Avalia uma condição (if) para desvio de fluxo da lógica principal.
                  */
-                if (!result.contains(gs) && !gs.getId().equals(task.getCurrentStep().getId())) {
+                if (!result.contains(gs) && !currentIds.contains(gs.getId())) {
                     result.add(gs);
                 }
             }

@@ -60,6 +60,14 @@ Ambiente desta sessão (efêmero, pode não existir): JDK 25 foi instalado com `
 - Bug achado em produção: "Gerar Senha" na própria conta derrubava a sessão ("Invalid JSON response"). Corrigido: UI
   esconde senha/Gerar Senha na própria conta e `UserService.requireNotSelf` recusa. Verificado no navegador local.
 
+- Bug de fluxo de etapas (relatado pelo usuário, reproduzido no navegador local): ligações "Próximas Etapas Permitidas"
+  são por **rótulo** no editor; apagar uma etapa e salvar descartava em silêncio as ligações para ela, e recriá-la com o
+  mesmo nome a fazia aparecer na abertura da tarefa. Tarefas paradas na etapa apagada ficavam sem botões. Corrigido:
+  aviso ao apagar (e remoção da ligação na hora), aviso ao salvar quando surgem novas etapas de entrada
+  (`utils/StepFlowUtils`, espelha `TaskService.getAllowedNextSteps`), renomear leva o rótulo para ligações/alertas/SLAs,
+  rótulo duplicado bloqueado, e `getAllowedNextSteps` acha a etapa atual pelo rótulo se o id sumiu do template.
+  Templates já afetados em produção precisam ser religados à mão. NV: servidor não valida a etapa executada.
+
 ## 6. Tarefa em andamento
 Último pedido de trabalho: acompanhar o deploy depois do merge do #57. Concluído: #23 passou. **Próximo passo concreto**: (1) avisar o usuário que o #23 passou; (2) pedir/checar que o site responde e que o login funciona; (3) lembrar de copiar `nginx/default.conf` para a VPS. Depois disso, o usuário escolhe a prioridade da seção 10 (ele ainda não escolheu).
 

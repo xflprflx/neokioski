@@ -20,6 +20,16 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     @Query("SELECT t FROM Task t WHERE t.id = :id")
     java.util.Optional<Task> findByIdWithCollections(@Param("id") Long id);
 
+    /**
+     * Trava a linha da tarefa (SELECT ... FOR UPDATE) até o fim da transação. Usado no apontamento de etapas para que
+     * dois cliques simultâneos na mesma tarefa sejam processados um de cada vez: o segundo só lê a tarefa depois que o
+     * primeiro gravou, e então é recusado pela validação de estado.
+     * @param id Id da tarefa.
+     * @return O próprio id, se a tarefa existir.
+     */
+    @Query(value = "SELECT id FROM tb_tasks WHERE id = :id FOR UPDATE", nativeQuery = true)
+    java.util.Optional<Long> lockForExecution(@Param("id") Long id);
+
     // Query otimizada para executeStep: carrega task + TODAS as coleções numa única ida ao banco
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {
         "taskTemplate", "creator", "group", "currentStep",

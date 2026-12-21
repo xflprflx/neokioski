@@ -1968,6 +1968,9 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
         /*
          * Inicia um laço de repetição (for) para iterar sobre os elementos visuais ou coleções de dados.
          */
+        // Estado da tarefa exibido neste card: enviado junto com o clique para o servidor recusar apontamentos
+        // repetidos ou feitos sobre uma versão desatualizada do card (idempotência).
+        com.xflprflx.neokioski.services.TaskStateSnapshot shownState = com.xflprflx.neokioski.services.TaskStateSnapshot.of(task);
         for (TemplateStepRelation sr : visibleRelations) {
             TaskStepDefinition step = sr.getTaskStepDefinition();
             
@@ -1986,48 +1989,73 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
                 continue;
             }
 
-            Button stepBtn = new Button(step.getLabel(), ev -> {
-                com.vaadin.flow.component.Component comp = responseFieldsByStepId.get(step.getId());
-                String response = extractFieldValue(comp);
+            Button stepBtn = new Button(step.getLabel());
+            // Trava o botão já no navegador no momentx do clique (evita duplo clique); é liberado ao fim do tratamento.
+            stepBtn.setDisableOnClick(true);
+            stepBtn.addClickListener(ev -> {
+                try {
+                    com.vaadin.flow.component.Component comp = responseFieldsByStepId.get(step.getId());
+                    String response = extractFieldValue(comp);
                 
-                /*
-                 * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-                 */
-                if (sr.isResponseRequired() && (response == null || response.isBlank())) {
                     /*
                      * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
                      */
-                    if (comp instanceof com.vaadin.flow.component.HasValidation hv) {
-                        hv.setInvalid(true);
-                        hv.setErrorMessage("A resposta é obrigatória para avançar.");
+                    if (sr.isResponseRequired() && (response == null || response.isBlank())) {
+                        /*
+                         * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
+                         */
+                        if (comp instanceof com.vaadin.flow.component.HasValidation hv) {
+                            hv.setInvalid(true);
+                            hv.setErrorMessage("A resposta é obrigatória para avançar.");
+                        }
+                        Notification n = new Notification("A resposta é obrigatória para avançar para '" + step.getLabel() + "'.");
+                        n.setDuration(3000);
+                        n.addThemeVariants(NotificationVariant.LUMO_ERROR);
+                        n.open();
+                        return;
+                    } else if (comp instanceof com.vaadin.flow.component.HasValidation hv) {
+                        hv.setInvalid(false);
                     }
-                    Notification n = new Notification("A resposta é obrigatória para avançar para '" + step.getLabel() + "'.");
-                    n.setDuration(3000);
-                    n.addThemeVariants(NotificationVariant.LUMO_ERROR);
-                    n.open();
-                    return;
-                } else if (comp instanceof com.vaadin.flow.component.HasValidation hv) {
-                    hv.setInvalid(false);
-                }
 
-                // Auto-copy da resposta (especialmente se for lista para o SAP)
-                String responseForClipboard = extractFieldValue(comp, "\n");
-                /*
-                 * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-                 */
-                if (!responseForClipboard.isBlank()) {
-                    copyToClipboard(responseForClipboard);
-                }
+                    // Auto-copy da resposta (especialmente se for lista para o SAP)
+                    String responseForClipboard = extractFieldValue(comp, "\n");
+                    /*
+                     * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
+                     */
+                    if (!responseForClipboard.isBlank()) {
+                        copyToClipboard(responseForClipboard);
+                    }
 
-                Task updatedTask = taskService.executeStep(task.getId(), step, currentUser, response);
+                    Task updatedTask;
+                    try {
+                        updatedTask = taskService.executeStep(task.getId(), step, currentUser, response, shownState);
+                    } catch (com.xflprflx.neokioski.services.TaskConflictException conflict) {
+                        // A tarefa mudou desde que o card foi exibido (clique repetido, outra aba ou outro usuário):
+                        // nada foi gravado. Avisa e mostra o estado real, lido do banco.
+                        Notification n = new Notification(conflict.getMessage());
+                        n.setDuration(6000);
+                        n.setPosition(Notification.Position.MIDDLE);
+                        n.addThemeVariants(NotificationVariant.LUMO_CONTRAST);
+                        n.open();
+                        taskService.findById(task.getId()).ifPresent(this::applyTaskUpdate);
+                        return;
+                    }
 
-                // Verificar SLAs atrasados pendentes de justificativa
-                java.util.List<com.xflprflx.neokioski.models.TaskSlaResult> pendingJustifications = 
-                        taskSlaService.getPendingJustifications(updatedTask);
-                if (!pendingJustifications.isEmpty()) {
-                    new com.xflprflx.neokioski.ui.components.SlaJustificationDialog(
-                            taskSlaService, pendingJustifications, null
-                    ).open();
+                    // Mostra o resultado do clique na hora para quem clicou, sem depender do push (o broadcast continua
+                    // atualizando as outras telas).
+                    applyTaskUpdate(updatedTask);
+
+                    // Verificar SLAs atrasados pendentes de justificativa
+                    java.util.List<com.xflprflx.neokioski.models.TaskSlaResult> pendingJustifications = 
+                            taskSlaService.getPendingJustifications(updatedTask);
+                    if (!pendingJustifications.isEmpty()) {
+                        new com.xflprflx.neokioski.ui.components.SlaJustificationDialog(
+                                taskSlaService, pendingJustifications, null
+                        ).open();
+                    }
+                } finally {
+                    // Libera o botão (se o card foi substituído, este botão já saiu da tela e isto não tem efeito visível).
+                    stepBtn.setEnabled(!taskService.isTaskFinalized(task));
                 }
             });
             stepBtn.setEnabled(!taskService.isTaskFinalized(task));
@@ -2489,27 +2517,7 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
                      * Inicia um bloco try-catch para evitar que erros internos quebrem a renderização da interface.
                      */
                     try {
-                        // Atualizar o card na linha do chat se existir
-                        Long messageId = taskIdToMessageId != null ? taskIdToMessageId.get(task.getId()) : null;
-                        /*
-                         * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
-                         */
-                        if (messageId != null && messageWrappers.containsKey(messageId)) {
-                            // Atualizar o card no chat usando a task já inicializada (sem re-fetch)
-                            HorizontalLayout oldWrapper = messageWrappers.get(messageId);
-                            HorizontalLayout newWrapper = createTaskCardLayout(task, null);
-                            newWrapper.setId("msg-" + messageId);
-                            messageContainer.replace(oldWrapper, newWrapper);
-                            messageWrappers.put(messageId, newWrapper);
-                        }
-                        // Atualizar a lista de tarefas lateral de forma granular
-                        if (taskService.canUserViewTask(task, currentUser) && matchesFilters(task)) {
-                            addOrUpdateTaskInSideList(task);
-                        } else {
-                            HorizontalLayout existing = taskCardWrappersInSideList.remove(task.getId());
-                            if (existing != null) taskListArea.remove(existing);
-                        }
-                        updateEmptyState();
+                        applyTaskUpdate(task);
                     } catch (Exception e) {
                         log.error("Erro no taskListener do ChatView", e);
                     }
@@ -3043,4 +3051,36 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
             }
         }));
     }
+
+    /**
+     * Substitui o card da tarefa no chat e na lista lateral pela versão recebida. Usado tanto pelo broadcast (alterações
+     * feitas por outros usuários ou outras abas) quanto diretamente pelo clique em uma etapa, para que quem clicou veja
+     * o resultado na hora, sem depender do push chegar.
+     * Deve ser chamado na thread da UI (dentro de ui.access ou de um listener de evento).
+     * @param task A tarefa já inicializada para uso na interface.
+     */
+    private void applyTaskUpdate(Task task) {
+        // Atualizar o card na linha do chat se existir
+        Long messageId = taskIdToMessageId != null ? taskIdToMessageId.get(task.getId()) : null;
+        /*
+         * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
+         */
+        if (messageId != null && messageWrappers.containsKey(messageId)) {
+            // Atualizar o card no chat usando a task já inicializada (sem re-fetch)
+            HorizontalLayout oldWrapper = messageWrappers.get(messageId);
+            HorizontalLayout newWrapper = createTaskCardLayout(task, null);
+            newWrapper.setId("msg-" + messageId);
+            messageContainer.replace(oldWrapper, newWrapper);
+            messageWrappers.put(messageId, newWrapper);
+        }
+        // Atualizar a lista de tarefas lateral de forma granular
+        if (taskService.canUserViewTask(task, currentUser) && matchesFilters(task)) {
+            addOrUpdateTaskInSideList(task);
+        } else {
+            HorizontalLayout existing = taskCardWrappersInSideList.remove(task.getId());
+            if (existing != null) taskListArea.remove(existing);
+        }
+        updateEmptyState();
+    }
+
 }

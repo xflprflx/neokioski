@@ -73,6 +73,17 @@ Ambiente desta sessão (efêmero, pode não existir): JDK 25 foi instalado com `
   registrado), enquanto a prévia do editor já as considerava. Editor avisa ao salvar se nenhuma etapa comum fica na
   abertura (template sem autorização). Verificado no chat local (PAUSAR global → RETOMAR).
 
+- **Idempotência do apontamento de etapa** (relato: mesmo "Entregue" gravado 5x pela mesma usuária; e "cliquei e não
+  refletiu"). Causa: botão sem trava, servidor sem validação e o card de quem clicou só atualizava pelo push
+  (erro do listener só ia para o log). Reproduzido no navegador local com o código antigo: duplo clique e dois
+  cliques simultâneos gravavam SEPARAR 2x. Corrigido em três camadas: (1) `TaskService.executeStep` trava a linha
+  (`TaskRepository.lockForExecution`, `SELECT ... FOR UPDATE`) e recusa com `TaskConflictException` se a tarefa mudou
+  desde que o card foi exibido (`TaskStateSnapshot`: etapa atual + nº de eventos), se está finalizada ou se a etapa
+  não está em `getAllowedNextSteps`; (2) o card de quem clicou é trocado pelo retorno do clique (`ChatView.applyTaskUpdate`,
+  também usado pelo broadcast); na recusa, aviso com quem/quando registrou e card recarregado do banco; (3) botão com
+  `setDisableOnClick`. Depois do fix: 1 evento em todos os cenários. NV: produção; eventos já duplicados seguem no banco.
+  Armadilha local: perfil prod precisa de `SERVER_SERVLET_SESSION_COOKIE_SECURE=false` e `--vaadin.productionMode=false`.
+
 ## 6. Tarefa em andamento
 Último pedido de trabalho: acompanhar o deploy depois do merge do #57. Concluído: #23 passou. **Próximo passo concreto**: (1) avisar o usuário que o #23 passou; (2) pedir/checar que o site responde e que o login funciona; (3) lembrar de copiar `nginx/default.conf` para a VPS. Depois disso, o usuário escolhe a prioridade da seção 10 (ele ainda não escolheu).
 

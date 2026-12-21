@@ -132,7 +132,9 @@ public class TaskService {
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
     @PreAuthorize("@accessService.canWrite('TASKS')")
-    public Task executeStep(Long taskId, TaskStepDefinition step, User user, String response) {
+    public Task executeStep(Long taskId, TaskStepDefinition step, User user, String response, TaskStateSnapshot shown) {
+        // Trava a linha da tarefa antes de ler: cliques simultâneos na mesma tarefa passam a ser processados em fila.
+        taskRepository.lockForExecution(taskId).orElseThrow(() -> new RuntimeException("Task não encontrada: " + taskId));
         Task task = taskRepository.findByIdForExecution(taskId).orElseThrow(() -> new RuntimeException("Task não encontrada: " + taskId));
 
         /*
@@ -141,6 +143,8 @@ public class TaskService {
         if (!canUserExecuteStep(task, user)) {
             throw new RuntimeException("Usuário não autorizado a executar esta ação nesta tarefa.");
         }
+
+        validateStepExecution(task, step, shown);
 
         task.setCurrentStep(step);
         task.getTaskStepDefinitions().add(step);
@@ -420,6 +424,48 @@ public class TaskService {
     /**
      * métodx ou construtor que encapsula parte da lógica de negócio e regras do serviço.
      */
+    /**
+     * Garante que o apontamento é idempotente: recusa o clique se a tarefa mudou desde que o card foi exibido (clique
+     * repetido, outra aba ou outro usuário), se ela já foi finalizada ou se a etapa não é uma próxima etapa permitida
+     * no estado atual. Deve ser chamado com a linha da tarefa travada.
+     * @param task A tarefa recém-lida do banco.
+     * @param step A etapa que o usuário clicou.
+     * @param shown O estado da tarefa visto no card (nulo dispensa só a comparação de estado).
+     * @throws TaskConflictException com a mensagem a exibir ao usuário.
+     */
+    void validateStepExecution(Task task, TaskStepDefinition step, TaskStateSnapshot shown) {
+        if (shown != null && !shown.matches(task)) {
+            throw new TaskConflictException("Esta tarefa já foi atualizada" + describeLastEvent(task)
+                    + ". O apontamento de '" + step.getLabel() + "' não foi registrado de novo; confira o card atualizado.");
+        }
+        if (isTaskFinalized(task)) {
+            throw new TaskConflictException("Esta tarefa já está finalizada" + describeLastEvent(task) + ".");
+        }
+        boolean allowed = getAllowedNextSteps(task).stream()
+                .anyMatch(s -> s.getId() != null && s.getId().equals(step.getId()));
+        if (!allowed) {
+            throw new TaskConflictException("A etapa '" + step.getLabel()
+                    + "' não está disponível no estado atual da tarefa. Confira o card atualizado.");
+        }
+    }
+
+    /**
+     * Descreve o último apontamento da tarefa para as mensagens de conflito, por exemplo
+     * " ('Entregue' por @maria às 11:51)". Retorna texto vazio se não houver apontamento de etapa.
+     * @param task A tarefa com os eventos carregados.
+     * @return O trecho descritivo, começando com espaço, ou vazio.
+     */
+    private String describeLastEvent(Task task) {
+        return task.getTaskEvents().stream()
+                .filter(e -> e.getTaskStepDefinition() != null && e.getTimestamp() != null)
+                .max(Comparator.comparing(TaskEvent::getTimestamp))
+                .map(e -> " ('" + e.getTaskStepDefinition().getLabel() + "'"
+                        + (e.getUser() != null ? " por @" + e.getUser().getUsername() : "")
+                        + " às " + java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+                                .withZone(java.time.ZoneId.systemDefault()).format(e.getTimestamp()) + ")")
+                .orElse("");
+    }
+
     public List<TaskStepDefinition> getAllowedNextSteps(Task task) {
         /*
          * Avalia uma condição (if) para desvio de fluxo da lógica principal.

@@ -124,14 +124,111 @@ class TaskServiceTest {
         rel.setSendNotification(true);
         rel.setNotificationMessage("Tarefa @usuario em @resposta");
 
+        template.getTemplateStepRelation().add(rel);
+
+        when(taskRepository.lockForExecution(taskId)).thenReturn(Optional.of(taskId));
         when(taskRepository.findByIdForExecution(taskId)).thenReturn(Optional.of(task));
         when(stepRelationRepository.findByTaskTemplateIdAndTaskStepDefinitionId(1L, 2L)).thenReturn(Optional.of(rel));
         when(taskRepository.save(any())).thenReturn(task);
 
-        taskService.executeStep(taskId, step, user, "OK");
+        taskService.executeStep(taskId, step, user, "OK", TaskStateSnapshot.of(task));
 
         assertEquals(step, task.getCurrentStep());
         verify(chatService).sendVolatileMessage(contains("testuser"), eq(user), any(), any(), any(), any());
+        // A linha da tarefa é travada antes de ser lida, para cliques simultâneos serem processados em fila.
+        var order = inOrder(taskRepository);
+        order.verify(taskRepository).lockForExecution(taskId);
+        order.verify(taskRepository).findByIdForExecution(taskId);
+    }
+
+    @Test
+    @DisplayName("executeStep - clique repetido com o mesmo card não registra o apontamento duas vezes")
+    void executeStep_repeatedClickWithSameCard_isRejected() {
+        // Given: uma tarefa pendente com a etapa 'Entregue' disponível e o card exibido ao usuário
+        Task task = buildExecutableTask();
+        TaskStepDefinition entregue = buildStep(2L, "Entregue");
+        task.getTaskTemplate().getTemplateStepRelation().add(buildRelation(entregue, false));
+        User user = buildUser(TestProfiles.admin());
+        user.setUsername("katiely");
+        TaskStateSnapshot cardShown = TaskStateSnapshot.of(task);
+        stubExecution(task);
+
+        // When: o usuário clica em 'Entregue' e o mesmo clique chega de novo (duplo clique / reenvio)
+        taskService.executeStep(1L, entregue, user, "123", cardShown);
+        TaskConflictException ex = assertThrows(TaskConflictException.class,
+                () -> taskService.executeStep(1L, entregue, user, "123", cardShown));
+
+        // Then: só um evento é gravado e a mensagem diz quem já registrou
+        assertEquals(1, task.getTaskEvents().size());
+        verify(taskRepository, times(1)).save(any());
+        assertTrue(ex.getMessage().contains("já foi atualizada"));
+        assertTrue(ex.getMessage().contains("'Entregue' por @katiely"));
+    }
+
+    @Test
+    @DisplayName("executeStep - card desatualizado (outra aba ou outro usuário já apontou) é recusado")
+    void executeStep_staleCard_isRejected() {
+        // Given: o card foi exibido com a tarefa pendente, mas outra aba já registrou uma etapa
+        Task task = buildExecutableTask();
+        TaskStepDefinition separar = buildStep(2L, "Separar");
+        TaskStepDefinition pausar = buildStep(3L, "Pausar");
+        task.getTaskTemplate().getTemplateStepRelation().add(buildRelation(separar, false));
+        TemplateStepRelation global = buildRelation(pausar, false);
+        global.setGlobal(true);
+        task.getTaskTemplate().getTemplateStepRelation().add(global);
+        TaskStateSnapshot staleCard = TaskStateSnapshot.of(task);
+        task.setCurrentStep(separar);
+        TaskEvent other = new TaskEvent();
+        other.setTaskStepDefinition(separar);
+        other.setTimestamp(Instant.now());
+        task.getTaskEvents().add(other);
+        when(taskRepository.lockForExecution(1L)).thenReturn(Optional.of(1L));
+        when(taskRepository.findByIdForExecution(1L)).thenReturn(Optional.of(task));
+
+        // When / Then: mesmo sendo uma etapa global (sempre permitida), o clique sobre o card antigo é recusado
+        assertThrows(TaskConflictException.class,
+                () -> taskService.executeStep(1L, pausar, buildUser(TestProfiles.admin()), null, staleCard));
+        verify(taskRepository, never()).save(any());
+        assertEquals(1, task.getTaskEvents().size());
+    }
+
+    @Test
+    @DisplayName("executeStep - tarefa finalizada não aceita novo apontamento")
+    void executeStep_finalizedTask_isRejected() {
+        // Given: uma tarefa já finalizada, com o card atualizado
+        Task task = buildExecutableTask();
+        TaskStepDefinition entregue = buildStep(2L, "Entregue");
+        task.getTaskTemplate().getTemplateStepRelation().add(buildRelation(entregue, true));
+        task.setFinalizedAt(Instant.now());
+        when(taskRepository.lockForExecution(1L)).thenReturn(Optional.of(1L));
+        when(taskRepository.findByIdForExecution(1L)).thenReturn(Optional.of(task));
+
+        // When / Then
+        TaskConflictException ex = assertThrows(TaskConflictException.class,
+                () -> taskService.executeStep(1L, entregue, buildUser(TestProfiles.admin()), null, TaskStateSnapshot.of(task)));
+        assertTrue(ex.getMessage().contains("finalizada"));
+        verify(taskRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("executeStep - etapa fora das próximas etapas permitidas é recusada")
+    void executeStep_stepNotAllowed_isRejected() {
+        // Given: o fluxo só permite 'Verificar' depois de 'Separar', e a tarefa ainda está pendente
+        Task task = buildExecutableTask();
+        TaskStepDefinition separar = buildStep(2L, "Separar");
+        TaskStepDefinition verificar = buildStep(3L, "Verificar");
+        TemplateStepRelation relSeparar = buildRelation(separar, false);
+        relSeparar.getAllowedNextSteps().add(verificar);
+        task.getTaskTemplate().getTemplateStepRelation().add(relSeparar);
+        task.getTaskTemplate().getTemplateStepRelation().add(buildRelation(verificar, false));
+        when(taskRepository.lockForExecution(1L)).thenReturn(Optional.of(1L));
+        when(taskRepository.findByIdForExecution(1L)).thenReturn(Optional.of(task));
+
+        // When / Then
+        TaskConflictException ex = assertThrows(TaskConflictException.class,
+                () -> taskService.executeStep(1L, verificar, buildUser(TestProfiles.admin()), null, TaskStateSnapshot.of(task)));
+        assertTrue(ex.getMessage().contains("'Verificar' não está disponível"));
+        verify(taskRepository, never()).save(any());
     }
 
     @Test
@@ -281,6 +378,27 @@ class TaskServiceTest {
         TaskTemplate template = new TaskTemplate();
         task.setTaskTemplate(template);
         return task;
+    }
+
+    /**
+     * Monta uma tarefa pendente pronta para executeStep (com grupo e template com id).
+     */
+    private Task buildExecutableTask() {
+        Task task = buildTask(null, null);
+        Group group = new Group();
+        group.setId(1L);
+        task.setGroup(group);
+        task.getTaskTemplate().setId(1L);
+        return task;
+    }
+
+    /**
+     * Configura os mocks de repositório para executeStep conseguir travar, ler e salvar a tarefa.
+     */
+    private void stubExecution(Task task) {
+        when(taskRepository.lockForExecution(task.getId())).thenReturn(Optional.of(task.getId()));
+        when(taskRepository.findByIdForExecution(task.getId())).thenReturn(Optional.of(task));
+        when(taskRepository.save(any())).thenReturn(task);
     }
 
     private Task buildTaskWithTemplate(TaskTemplate template) {

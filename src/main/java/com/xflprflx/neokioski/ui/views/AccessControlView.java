@@ -17,6 +17,7 @@ import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.tabs.Tab;
 import com.vaadin.flow.component.tabs.Tabs;
+import com.vaadin.flow.component.textfield.NumberField;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.router.BeforeEnterEvent;
@@ -35,6 +36,7 @@ import com.xflprflx.neokioski.security.SecurityService;
 import com.xflprflx.neokioski.services.AccessAdminService;
 import com.xflprflx.neokioski.services.AccessRuleException;
 import com.xflprflx.neokioski.services.AccessService;
+import com.xflprflx.neokioski.services.SessionPolicyService;
 import com.xflprflx.neokioski.services.UserService;
 import com.xflprflx.neokioski.ui.components.PermissionMatrix;
 import jakarta.annotation.security.PermitAll;
@@ -71,14 +73,16 @@ public class AccessControlView extends VerticalLayout implements BeforeEnterObse
             .withZone(ZoneId.systemDefault());
 
     private final AccessAdminService adminService;
+    private final SessionPolicyService sessionPolicyService;
     private final AccessService accessService;
     private final UserService userService;
     private final boolean canWrite;
 
     private final Tab profilesTab = new Tab("Perfis");
     private final Tab usersTab = new Tab("Exceções por usuário");
+    private final Tab sessionTab = new Tab("Sessão");
     private final Tab auditTab = new Tab("Auditoria");
-    private final Tabs tabs = new Tabs(profilesTab, usersTab, auditTab);
+    private final Tabs tabs = new Tabs(profilesTab, usersTab, sessionTab, auditTab);
     private final VerticalLayout content = new VerticalLayout();
 
     // Aba de perfis
@@ -103,8 +107,10 @@ public class AccessControlView extends VerticalLayout implements BeforeEnterObse
     private User selectedUser;
 
     public AccessControlView(AccessAdminService adminService, AccessService accessService,
-                             UserService userService, SecurityService securityService) {
+                             UserService userService, SecurityService securityService,
+                             SessionPolicyService sessionPolicyService) {
         this.adminService = adminService;
+        this.sessionPolicyService = sessionPolicyService;
         this.accessService = accessService;
         this.userService = userService;
         this.canWrite = securityService.getAuthenticatedInternalUser()
@@ -144,6 +150,8 @@ public class AccessControlView extends VerticalLayout implements BeforeEnterObse
             content.add(buildProfilesLayout());
         } else if (tabs.getSelectedTab() == usersTab) {
             content.add(buildUsersLayout());
+        } else if (tabs.getSelectedTab() == sessionTab) {
+            content.add(buildSessionLayout());
         } else {
             content.add(buildAuditLayout());
         }
@@ -404,6 +412,63 @@ public class AccessControlView extends VerticalLayout implements BeforeEnterObse
         }
     }
 
+    // ================================================================== SESSÃO
+
+    /**
+     * Aba "Sessão": tempo sem uso real até a sessão do usuário ser encerrada (vale para todos). Editável só por quem tem
+     * escrita em Controle de Acesso; o serviço também confere.
+     */
+    private Component buildSessionLayout() {
+        int current = sessionPolicyService.getIdleTimeoutMinutes();
+        NumberField hours = new NumberField("Encerrar a sessão após (horas sem uso)");
+        hours.setMin(SessionPolicyService.MIN_IDLE_MINUTES / 60.0);
+        hours.setMax(SessionPolicyService.MAX_IDLE_MINUTES / 60.0);
+        hours.setStep(0.5);
+        hours.setStepButtonsVisible(true);
+        hours.setWidth("22em");
+        hours.setValue(current / 60.0);
+        hours.setHelperText("De 0,5 a 24 horas, em passos de meia hora. Vale para todos os usuários, inclusive quem já "
+                + "está logado, em até 1 minuto.");
+        hours.setReadOnly(!canWrite);
+
+        Paragraph explain = new Paragraph("Conta como uso: abrir ou recarregar uma página, clicar, digitar, tocar na tela "
+                + "ou usar a rodinha do mouse. Só deixar a tela aberta (mesmo recebendo mensagens e tarefas) não conta. "
+                + "Quando o prazo vence, o usuário volta à tela de login; o que estava digitado e não foi enviado se perde. "
+                + "Com o navegador fechado, a sessão também expira após 30 minutos.");
+        explain.getStyle().set("max-width", "48em").set("color", "var(--lumo-secondary-text-color)");
+
+        Span lastChange = new Span();
+        lastChange.getStyle().set("font-size", "var(--lumo-font-size-s)").set("color", "var(--lumo-secondary-text-color)");
+        Runnable refreshLastChange = () -> sessionPolicyService.getIdleTimeoutSetting()
+                .filter(s -> s.getUpdatedAt() != null)
+                .ifPresentOrElse(
+                        s -> lastChange.setText("Última alteração: @" + s.getUpdatedBy() + " em " + FORMAT.format(s.getUpdatedAt())),
+                        () -> lastChange.setText("Valor inicial do sistema (" + SessionPolicyService.format(current) + ")."));
+        refreshLastChange.run();
+
+        Button save = new Button("Salvar", e -> {
+            Double value = hours.getValue();
+            if (value == null || hours.isInvalid()) {
+                notifyError("Informe um tempo entre 0,5 e 24 horas.");
+                return;
+            }
+            int minutes = (int) Math.round(value * 60);
+            try {
+                sessionPolicyService.updateIdleTimeoutMinutes(minutes);
+                notifyOk("Sessões passam a ser encerradas após " + SessionPolicyService.format(minutes) + " sem uso.");
+                refreshLastChange.run();
+            } catch (AccessRuleException | AccessDeniedException ex) {
+                notifyError(ex.getMessage());
+            }
+        });
+        save.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
+        save.setVisible(canWrite);
+
+        VerticalLayout layout = new VerticalLayout(explain, hours, save, lastChange);
+        layout.setPadding(false);
+        return layout;
+    }
+
     // ================================================================== AUDITORIA
 
     private Component buildAuditLayout() {
@@ -429,6 +494,7 @@ public class AccessControlView extends VerticalLayout implements BeforeEnterObse
             case "PROFILE_DELETED" -> "Perfil excluído";
             case "GRANT_CREATED" -> "Permissão concedida";
             case "GRANT_REVOKED" -> "Permissão revogada";
+            case "SESSION_POLICY_UPDATED" -> "Sessão alterada";
             default -> action;
         };
     }

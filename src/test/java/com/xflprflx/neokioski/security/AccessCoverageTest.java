@@ -97,18 +97,21 @@ class AccessCoverageTest {
         assertGuarded(ChatService.class, "TASKS", "sendMessageWithTask");
         assertGuarded(TaskService.class, "TASKS", "createTask", "executeStep");
         assertGuarded(AccessAdminService.class, "ACCESS_CONTROL", "saveProfile", "deleteProfile", "grant", "revokeBatch");
+        assertGuarded(com.xflprflx.neokioski.services.SessionPolicyService.class, "ACCESS_CONTROL", "updateIdleTimeoutMinutes");
     }
 
     /**
      * Métodos {@code @ClientCallable} podem ser invocados diretamente pelo navegador, sem passar pelas telas nem pelo
      * {@code AccessRouteGuard}. Os atuais só devolvem sugestões de menção (nome/usuário de quem o usuário já enxerga no
-     * chat) e guardam qual campo está ativo; nenhum altera dados. Um método novo exige revisão: confira o acesso DENTRO
+     * chat), guardam qual campo está ativo ou renovam o prazo de inatividade da própria sessão; nenhum altera dados. Um método novo exige revisão: confira o acesso DENTRO
      * dele e só então inclua-o aqui.
      */
     private static final java.util.Set<String> REVIEWED_CLIENT_CALLABLES = java.util.Set.of(
             "ChatView.showSuggestions", "ChatView.hideSuggestions", "ChatView.setActiveTargetById",
             "TaskTemplateEditorView.showSuggestions", "TaskTemplateEditorView.hideSuggestions",
-            "TaskTemplateEditorView.setActiveTargetById");
+            "TaskTemplateEditorView.setActiveTargetById",
+            // Só renova o prazo de inatividade da própria sessão (política de sessão); não lê nem altera dados.
+            "MainLayout.registerActivity");
 
     @Test
     @DisplayName("Todo @ClientCallable foi revisado quanto a controle de acesso")

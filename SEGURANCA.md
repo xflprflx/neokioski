@@ -48,6 +48,14 @@ Nome de template, etapa, SLA e justificativas são **texto livre de usuários**.
 Desativar, excluir, anonimizar ou redefinir a senha de um usuário **encerra as sessões dele** (`UserSessionService` +
 `SessionRegistry`): na próxima ação ele volta ao login. Mudanças de permissão valem na hora para quem opera (cache de 15 s).
 
+**Tempo sem uso** (Controle de Acesso > Sessão; padrão 8 h, de 30 min a 24 h; tabela `tb_system_settings`, chave
+`session.idle-timeout-minutes`): `IdleSessionFilter` encerra a sessão HTTP de quem passou desse tempo sem uso real.
+Conta como uso abrir/recarregar página e mouse, teclado, toque ou rodinha (o `MainLayout` avisa o servidor no máximo
+1x/min por `registerActivity`). Heartbeat do Vaadin, push e rolagem automática do chat **não** contam: sem isso, uma aba
+aberta ficava logada para sempre. Com a aba parada, o próprio heartbeat (a cada 5 min) encerra a sessão e a tela volta
+ao login. Navegador fechado: vale o timeout padrão de 30 min. Deploy/reinício continua derrubando todas as sessões
+(ficam em memória). Alterações vão para a auditoria (`SESSION_POLICY_UPDATED`).
+
 ## `@ClientCallable`
 Métodos `@ClientCallable` são chamáveis direto pelo navegador, sem passar pelas telas. `AccessCoverageTest` mantém uma
 lista dos revisados; um novo falha o teste até alguém conferir o acesso dentro do método e incluí-lo.

@@ -84,6 +84,17 @@ Ambiente desta sessão (efêmero, pode não existir): JDK 25 foi instalado com `
   `setDisableOnClick`. Depois do fix: 1 evento em todos os cenários. NV: produção; eventos já duplicados seguem no banco.
   Armadilha local: perfil prod precisa de `SERVER_SERVLET_SESSION_COOKIE_SECURE=false` e `--vaadin.productionMode=false`.
 
+- PR #73 (idempotência) mergeado; deploy #29 passou.
+- **Política de sessão** (pedido: "X horas sem uso real", X único, editável pelo admin). Antes: aba aberta = logado
+  para sempre (heartbeat de 5 min renova a sessão). `closeIdleSessions` do Vaadin **não serve**: fecha a UI mas deixa o
+  login do Spring Security na sessão HTTP (recarregar = logado de novo; lido no fonte do flow-server 25.0.8). Feito:
+  V40 `tb_system_settings` (padrão 480 min), `SessionPolicyService` (cache 1 min, 30 min–24 h, auditoria),
+  `security/IdleSessionFilter` (antes do Spring Security; heartbeat/push/UIDL não renovam, navegação de página
+  renova), `MainLayout.registerActivity` (@ClientCallable, revisado no `AccessCoverageTest`) e aba "Sessão" no
+  Controle de Acesso. Verificado no navegador com X=2 min e heartbeat 20 s (mínimo baixado só no teste, revertido):
+  aba parada volta ao login sozinha; aba em uso continua; recarregar após expirar continua no login. ITs: rodam com
+  `IT_DATASOURCE_URL` (22 ok; 3 exigem Docker). NV: produção, celular/tablet (toque).
+
 ## 6. Tarefa em andamento
 Último pedido de trabalho: acompanhar o deploy depois do merge do #57. Concluído: #23 passou. **Próximo passo concreto**: (1) avisar o usuário que o #23 passou; (2) pedir/checar que o site responde e que o login funciona; (3) lembrar de copiar `nginx/default.conf` para a VPS. Depois disso, o usuário escolhe a prioridade da seção 10 (ele ainda não escolheu).
 

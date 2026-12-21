@@ -342,6 +342,18 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
         }
     }
 
+    /**
+     * Chamado pelo navegador (no máximx uma vez por minutx) quando há mouse, teclado ou toque na tela. Só renova o prazo
+     * de inatividade da própria sessão (IdleSessionFilter); não lê nem altera dados.
+     */
+    @com.vaadin.flow.component.ClientCallable
+    public void registerActivity() {
+        com.vaadin.flow.server.VaadinServletRequest request = com.vaadin.flow.server.VaadinServletRequest.getCurrent();
+        if (request != null) {
+            com.xflprflx.neokioski.security.IdleSessionFilter.markActivity(request.getHttpServletRequest().getSession(false));
+        }
+    }
+
     @Override
     /**
      * métodx ou construtor responsável por inicializar componentes visuais, vincular dados (binder) ou tratar eventos de UI.
@@ -400,6 +412,17 @@ public class MainLayout extends AppLayout implements AfterNavigationObserver, Be
             "window.playStoreOrderSound = function() { window.playAlertSound('pedido-loja'); };"
         );
         attachEvent.getUI().getPage().executeJs(jsBuilder.toString());
+
+        // Uso real para a política de sessão (IdleSessionFilter): mouse, teclado, toque e rodinha avisam o servidor no
+        // máximx uma vez por minutx. Rolagem pura não entra porque o chat rola sozinho quando chega mensagem.
+        // O listener do documento é registrado uma vez; window.__nkActivityPing aponta sempre para o layout atual.
+        getElement().executeJs(
+            "const el = $0; let last = 0;" +
+            "window.__nkActivityPing = () => { const now = Date.now(); if (now - last < 60000) return; last = now;" +
+            "  if (el.$server && el.$server.registerActivity) el.$server.registerActivity(); };" +
+            "if (!window.__nkActivityListening) { window.__nkActivityListening = true;" +
+            "  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(t => document.addEventListener(t," +
+            "    () => window.__nkActivityPing && window.__nkActivityPing(), { capture: true, passive: true })); }");
         
         showPermissionDialog();
 

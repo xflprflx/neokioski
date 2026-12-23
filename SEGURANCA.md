@@ -53,7 +53,9 @@ Desativar, excluir, anonimizar ou redefinir a senha de um usuário **encerra as 
 Conta como uso abrir/recarregar página e mouse, teclado, toque ou rodinha (o `MainLayout` avisa o servidor no máximo
 1x/min por `registerActivity`). Heartbeat do Vaadin, push e rolagem automática do chat **não** contam: sem isso, uma aba
 aberta ficava logada para sempre. Com a aba parada, o próprio heartbeat (a cada 5 min) encerra a sessão e a tela volta
-ao login. Navegador fechado: vale o timeout padrão de 30 min. Deploy/reinício continua derrubando todas as sessões
+ao login. O tempo da sessão HTTP também segue o prazo (antes era o padrão de 30 min quando o navegador
+parava de falar com o servidor: tablet com a tela apagada, aba em segundo plano, hibernação). Fechar o navegador
+apaga o cookie de sessão e exige novo login. Deploy/reinício continua derrubando todas as sessões
 (ficam em memória). Alterações vão para a auditoria (`SESSION_POLICY_UPDATED`).
 
 ## `@ClientCallable`

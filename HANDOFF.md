@@ -94,6 +94,8 @@ Ambiente desta sessão (efêmero, pode não existir): JDK 25 foi instalado com `
   Controle de Acesso. Verificado no navegador com X=2 min e heartbeat 20 s (mínimo baixado só no teste, revertido):
   aba parada volta ao login sozinha; aba em uso continua; recarregar após expirar continua no login. ITs: rodam com
   `IT_DATASOURCE_URL` (22 ok; 3 exigem Docker). NV: produção, celular/tablet (toque).
+  Depois, a pedido ("30 min é pouco"): o filtro ajusta `maxInactiveInterval` da sessão HTTP para o mesmo X, então
+  tela apagada/aba congelada não derruba mais em 30 min. Verificado com timeout padrão 1 min e X=2 min.
 
 ## 6. Tarefa em andamento
 Último pedido de trabalho: acompanhar o deploy depois do merge do #57. Concluído: #23 passou. **Próximo passo concreto**: (1) avisar o usuário que o #23 passou; (2) pedir/checar que o site responde e que o login funciona; (3) lembrar de copiar `nginx/default.conf` para a VPS. Depois disso, o usuário escolhe a prioridade da seção 10 (ele ainda não escolheu).

@@ -85,6 +85,29 @@ class IdleSessionFilterTest {
     }
 
     @Test
+    @DisplayName("O tempo da sessão no servidor passa a ser o prazo configurado, e não os 30 minutos padrão")
+    void sessionTimeout_followsConfiguredLimit() throws Exception {
+        // Given: sessão com o padrão do servidor (30 min) e prazo configurado de 60 min
+        session.setMaxInactiveInterval(30 * 60);
+        // When: qualquer requisição de quem está logado (até um heartbeat)
+        run(heartbeat());
+        // Then: a sessão só expira sozinha (navegador parado) depois de 60 min
+        assertEquals(60 * 60, session.getMaxInactiveInterval());
+    }
+
+    @Test
+    @DisplayName("Sessão sem login mantém o tempo padrão do servidor")
+    void anonymousSession_keepsDefaultTimeout() throws Exception {
+        // Given
+        session.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        session.setMaxInactiveInterval(30 * 60);
+        // When
+        run(heartbeat());
+        // Then
+        assertEquals(30 * 60, session.getMaxInactiveInterval());
+    }
+
+    @Test
     @DisplayName("Sessão sem login (tela de login) não é controlada")
     void anonymousSession_isIgnored() throws Exception {
         // Given

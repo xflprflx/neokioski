@@ -28,6 +28,8 @@ import java.io.IOException;
  * <p>Heartbeat, push e as requisições internas do Vaadin não renovam o prazo. A verificação acontece em qualquer
  * requisição: com a aba parada, o próprio heartbeat encerra a sessão (até ~5 minutos depois do prazo) e a tela volta
  * ao login. Roda antes do Spring Security, para que a requisição já seja tratada como não autenticada.</p>
+ * <p>Também ajusta o tempo de expiração da sessão HTTP para o mesmo prazo, substituindo o padrão de 30 minutos que
+ * valia quando o navegador parava de se comunicar (tela apagada, aba em segundo plano, hibernação).</p>
  */
 @Component
 @Order(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 10)
@@ -69,8 +71,17 @@ public class IdleSessionFilter extends OncePerRequestFilter {
                 log.info("Sessão de {} encerrada após {} min sem uso (limite {} min)", username,
                         (now - lastActivity) / 60_000, limitMillis / 60_000);
                 session.invalidate();
-            } else if (last == null || isPageLoad(request)) {
-                session.setAttribute(LAST_ACTIVITY_ATTRIBUTE, now);
+            } else {
+                if (last == null || isPageLoad(request)) {
+                    session.setAttribute(LAST_ACTIVITY_ATTRIBUTE, now);
+                }
+                // O tempo da sessão no servidor acompanha o mesmo prazo: sem isso valeria o padrão de 30 minutos
+                // quando o navegador para de falar com o servidor (tablet/celular com a tela apagada, aba congelada
+                // em segundo plano, computador hibernando) e o usuário cairia no login muito antes do prazo.
+                int limitSeconds = (int) (limitMillis / 1000);
+                if (session.getMaxInactiveInterval() != limitSeconds) {
+                    session.setMaxInactiveInterval(limitSeconds);
+                }
             }
         }
         chain.doFilter(request, response);

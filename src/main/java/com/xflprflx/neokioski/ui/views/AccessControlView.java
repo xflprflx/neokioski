@@ -434,7 +434,7 @@ public class AccessControlView extends VerticalLayout implements BeforeEnterObse
         Paragraph explain = new Paragraph("Conta como uso: abrir ou recarregar uma página, clicar, digitar, tocar na tela "
                 + "ou usar a rodinha do mouse. Só deixar a tela aberta (mesmo recebendo mensagens e tarefas) não conta. "
                 + "Quando o prazo vence, o usuário volta à tela de login; o que estava digitado e não foi enviado se perde. "
-                + "Com o navegador fechado, a sessão também expira após 30 minutos.");
+                + "Vale também com a tela apagada ou o navegador em segundo plano. Fechar o navegador exige novo login.");
         explain.getStyle().set("max-width", "48em").set("color", "var(--lumo-secondary-text-color)");
 
         Span lastChange = new Span();

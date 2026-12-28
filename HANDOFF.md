@@ -97,6 +97,14 @@ Ambiente desta sessão (efêmero, pode não existir): JDK 25 foi instalado com `
   Depois, a pedido ("30 min é pouco"): o filtro ajusta `maxInactiveInterval` da sessão HTTP para o mesmo X, então
   tela apagada/aba congelada não derruba mais em 30 min. Verificado com timeout padrão 1 min e X=2 min.
 
+- PRs #74 e #75 (política de sessão) mergeados.
+- **Colar lista em campo "Lista de Texto (Chips)"** (`TEXT_LIST`, `MultiSelectComboBox` no `ChatView`): o navegador
+  juntava as linhas coladas com espaço num chip só (reproduzido). Agora colar texto com quebra de linha/tabulação cria
+  um chip por linha (`utils/PastedListUtils`: trim, ignora vazias, mantém ordem e zeros à esquerda; repetidos ignorados)
+  via listener `paste` no cliente → evento `nk-paste-list`. Valor único continua indo para o campo. A cópia (criação,
+  clique no card, resposta de etapa) já saía um por linha. Verificado no navegador local. NV: lista colada direto do
+  SAP GUI (testado com texto CRLF equivalente); lista SAP com separador `|` não é tratada.
+
 ## 6. Tarefa em andamento
 Último pedido de trabalho: acompanhar o deploy depois do merge do #57. Concluído: #23 passou. **Próximo passo concreto**: (1) avisar o usuário que o #23 passou; (2) pedir/checar que o site responde e que o login funciona; (3) lembrar de copiar `nginx/default.conf` para a VPS. Depois disso, o usuário escolhe a prioridade da seção 10 (ele ainda não escolheu).
 

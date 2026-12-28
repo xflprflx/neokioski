@@ -2249,19 +2249,27 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
                      * Verifica uma condição lógica para alterar o estado ou exibição de um componente na interface.
                      */
                     if (customValue == null || customValue.isBlank()) return;
-
-                    // Capturar valores atuais ANTES de alterar os itens para evitar perda de seleção
-                    Set<String> currentValues = new LinkedHashSet<>(textList.getValue());
-                    currentValues.add(customValue);
-
-                    // Atualizar lista de itens totais (DataView) para que o novo valor seja um item válido
-                    Set<String> allItems = new LinkedHashSet<>(textList.getListDataView().getItems().collect(Collectors.toList()));
-                    allItems.add(customValue);
-                    textList.setItems(allItems);
-
-                    // Definir a nova seleção completa, garantindo que os chips anteriores permaneçam
-                    textList.setValue(currentValues);
+                    addTextListValues(textList, List.of(customValue));
                 });
+
+                // Colar uma lista (ex.: coluna copiada do SAP, um valor por linha) cria um chip por linha, como se o
+                // usuário digitasse cada valor e apertasse ENTER. Sem isso o navegador juntava as linhas com espaço
+                // num único chip. Um valor único continua sendo colado no campo normalmente.
+                textList.getElement().executeJs(
+                    "this.addEventListener('paste', e => {" +
+                    "  const text = (e.clipboardData || window.clipboardData).getData('text');" +
+                    "  if (!/[\\r\\n\\t]/.test(text)) return;" +
+                    "  e.preventDefault(); e.stopPropagation();" +
+                    "  const input = this.inputElement || this.querySelector('input'); if (input) input.value = '';" +
+                    "  this.dispatchEvent(new CustomEvent('nk-paste-list', { detail: { text } }));" +
+                    "}, true);");
+                textList.getElement().addEventListener("nk-paste-list", e -> {
+                    tools.jackson.databind.JsonNode node = e.getEventData().get("event.detail.text");
+                    String pasted = node != null && !node.isNull() ? node.asString() : null;
+                    if (com.xflprflx.neokioski.utils.PastedListUtils.isList(pasted)) {
+                        addTextListValues(textList, com.xflprflx.neokioski.utils.PastedListUtils.split(pasted));
+                    }
+                }).addEventData("event.detail.text");
                 fieldComponent = textList;
                 break;
         }
@@ -2269,6 +2277,28 @@ public class ChatView extends VerticalLayout implements HasUrlParameter<Long> {
          * Retorna o componente renderizado ou o valor da operação atual.
          */
         return fieldComponent;
+    }
+
+    /**
+     * Acrescenta valores como chips em um campo "Lista de Texto", mantendo os chips que já estavam e a ordem.
+     * Usado pelo ENTER (um valor) e pela colagem de uma lista (vários valores).
+     * @param textList O campo de lista.
+     * @param values Valores a acrescentar.
+     */
+    private void addTextListValues(com.vaadin.flow.component.combobox.MultiSelectComboBox<String> textList,
+                                   java.util.Collection<String> values) {
+        if (values.isEmpty()) return;
+        // Capturar valores atuais ANTES de alterar os itens para evitar perda de seleção
+        Set<String> currentValues = new LinkedHashSet<>(textList.getValue());
+        currentValues.addAll(values);
+
+        // Atualizar lista de itens totais (DataView) para que os novos valores sejam itens válidos
+        Set<String> allItems = new LinkedHashSet<>(textList.getListDataView().getItems().collect(Collectors.toList()));
+        allItems.addAll(values);
+        textList.setItems(allItems);
+
+        // Definir a nova seleção completa, garantindo que os chips anteriores permaneçam
+        textList.setValue(currentValues);
     }
 
     /**
